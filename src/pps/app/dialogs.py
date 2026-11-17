@@ -7,7 +7,8 @@ these dialogs don't depend on it.
 
 from typing import Optional
 
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QColorDialog,
     QDialog,
@@ -25,12 +26,21 @@ FONT_SIZE_RANGE = (8, 48)
 
 
 class ColorButton(QPushButton):
-    """A swatch showing a color; clicking it opens a color picker."""
+    """A normal button carrying a colored square icon; clicking it opens a
+    color picker.
+
+    The color is shown as an icon, not via a `background-color` style sheet:
+    a selector-less style sheet cascades to child widgets, and the color
+    picker used to inherit it — its whole window took the chosen color.
+    """
+
+    _ICON_MARGIN = 6
 
     def __init__(self, color: str, dialog_title: str, parent=None):
         super().__init__(parent)
         self._dialog_title = dialog_title
-        self.setFixedSize(28, 22)
+        self.setFixedSize(34, 26)
+        self.setIconSize(QSize(34 - self._ICON_MARGIN * 2, 26 - self._ICON_MARGIN))
         self.set_color(color)
         self.clicked.connect(self._choose)
 
@@ -39,10 +49,18 @@ class ColorButton(QPushButton):
 
     def set_color(self, color: str) -> None:
         self._color = color
-        self.setStyleSheet(f"background-color: {color}; border: 1px solid #555;")
+        size = self.iconSize()
+        pixmap = QPixmap(size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setPen(QColor("#333a47"))
+        painter.setBrush(QColor(color))
+        painter.drawRect(0, 0, size.width() - 1, size.height() - 1)
+        painter.end()
+        self.setIcon(QIcon(pixmap))
 
     def _choose(self) -> None:
-        chosen = QColorDialog.getColor(QColor(self._color), self, self._dialog_title)
+        chosen = QColorDialog.getColor(QColor(self._color), self.window(), self._dialog_title)
         if chosen.isValid():
             self.set_color(chosen.name())
 
