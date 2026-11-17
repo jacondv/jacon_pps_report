@@ -11,6 +11,7 @@ between files/projects and across sessions.
 from PySide6.QtCore import QObject, QSettings, Signal
 
 from pps.core.calculator import DEFAULT_MAX_MEASURABLE_MM
+from pps.scene.styles import DEFAULT_STYLES, Style
 
 THEME_DARK = "dark"
 THEME_LIGHT = "light"
@@ -143,6 +144,20 @@ class AppSettings(QObject):
     @report_logo_path.setter
     def report_logo_path(self, value: str) -> None:
         self._set("report_logo_path", value)
+
+    def annotation_style(self, kind: str) -> Style:
+        """Last (color, font size) used for a note/annotation/distance/area,
+        or the built-in default for that kind."""
+        default_color, default_size = DEFAULT_STYLES[kind]
+        color = str(self._settings.value(f"styles/{kind}_color", default_color, type=str))
+        font_size = int(self._settings.value(f"styles/{kind}_font_size", default_size, type=int))
+        return color, font_size
+
+    def remember_annotation_style(self, kind: str, color: str, font_size: int) -> None:
+        """Persist the style for `kind` without emitting `changed` (it does
+        not affect anything already on screen)."""
+        self._settings.setValue(f"styles/{kind}_color", color)
+        self._settings.setValue(f"styles/{kind}_font_size", int(font_size))
 
     def apply_updates(self, **values) -> None:
         """Write several settings at once, emitting `changed` only once —

@@ -13,6 +13,7 @@ from typing import Callable, Optional, Tuple
 
 from pps.scene.annotations import NoteAnnotation
 from pps.scene.commands import AddNoteCommand
+from pps.scene.styles import KIND_NOTE
 from pps.tools.base import MouseButton, PointerEvent, PointerEventType, Tool, default_note_editor
 
 NoteEditor = Callable[[Optional[NoteAnnotation], Tuple[float, float]], Optional[dict]]
@@ -42,6 +43,7 @@ class NoteTool(Tool):
         if result is None:
             return
         document = self.ctx.document
+        default_color, default_size = self.ctx.default_style(KIND_NOTE)
         width, height = self._viewport_size()
         pos_frac = (screen_pos[0] / width if width else 0.5, screen_pos[1] / height if height else 0.5)
         note = NoteAnnotation(
@@ -53,8 +55,8 @@ class NoteTool(Tool):
             # up under the right segment in the Project tree and hide along
             # with it.
             layer_id=document.layer_manager.active_layer_id(),
-            color=result.get("color", "#ffd166"),
-            font_size=result.get("font_size", 14),
+            color=result.get("color", default_color),
+            font_size=result.get("font_size", default_size),
         )
         self.ctx.undo_stack.push(AddNoteCommand(document, note))
         self.ctx.finish_command()

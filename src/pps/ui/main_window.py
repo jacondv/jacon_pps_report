@@ -31,6 +31,7 @@ from pps.render.selection_renderer import SelectionRenderer
 from pps.render.viewport import Viewport
 from pps.scene.document import Document
 from pps.scene.project_io import load_project, save_project
+from pps.scene.styles import KIND_ANNOTATION, KIND_NOTE, style_kind
 from pps.tools.base import ToolContext
 from pps.tools.manager import ToolManager
 from pps.tools.measure_area import MeasureAreaTool
@@ -126,6 +127,7 @@ class MainWindow(QMainWindow):
             move_object_preview=self._move_object_preview,
             set_highlighted=self._set_highlighted_object,
             finish_command=self._finish_tool_command,
+            default_style=self.settings_store.annotation_style,
         )
 
     def _finish_tool_command(self) -> None:
@@ -138,8 +140,12 @@ class MainWindow(QMainWindow):
     def _register_tools(self) -> None:
         self.region_select_tool = RegionSelectTool()
         self.measure_area_tool = MeasureAreaTool(area_requester=self._request_area_calculation)
-        self.note_tool = NoteTool(note_editor=self._open_note_editor)
-        self.annotation_tool = AnnotationTool(note_editor=self._open_note_editor)
+        self.note_tool = NoteTool(
+            note_editor=lambda existing, pos: self._open_note_editor(existing, pos, KIND_NOTE)
+        )
+        self.annotation_tool = AnnotationTool(
+            note_editor=lambda existing, pos: self._open_note_editor(existing, pos, KIND_ANNOTATION)
+        )
         self.navigate_tool = NavigateTool(
             note_editor=self._open_note_editor,
             object_menu=self._object_context_menu,
@@ -153,8 +159,22 @@ class MainWindow(QMainWindow):
         self.tool_manager.register(self.note_tool)
         self.tool_manager.register(self.annotation_tool)
 
-    def _open_note_editor(self, existing, screen_pos):
-        return open_inline_note_editor(self.viewport.interactor_widget, screen_pos, existing)
+    def _open_note_editor(self, existing, screen_pos, kind: str = KIND_NOTE):
+        """`kind` only matters for a new note: it picks the remembered style
+        the editor starts with (an existing note keeps its own)."""
+        return open_inline_note_editor(
+            self.viewport.interactor_widget,
+            screen_pos,
+            existing,
+            default_style=self.settings_store.annotation_style(kind),
+        )
+
+    def _remember_style(self, obj) -> None:
+        """Whatever style a note/annotation/measurement was just given
+        (created, edited from the 3D view or the Project tree) becomes the
+        starting style for the next new object of the same kind."""
+        if obj is not None:
+            self.settings_store.remember_annotation_style(style_kind(obj), obj.color, obj.font_size)
 
     def _open_measurement_style_editor(self, measurement):
         return open_measurement_style_editor(measurement, parent=self)
@@ -472,6 +492,7 @@ class MainWindow(QMainWindow):
 
     def _on_note_upserted(self, note_id: str) -> None:
         note = self.document._find_note(note_id)
+        self._remember_style(note)
         if note is not None:
             layer = self.document.layer_manager.get_by_id(note.layer_id)
             self.note_renderer.sync_one(note, layer_visible=layer.visible if layer is not None else True)
@@ -483,6 +504,7 @@ class MainWindow(QMainWindow):
 
     def _on_measurement_upserted(self, measurement_id: str) -> None:
         measurement = self.document._find_measurement(measurement_id)
+        self._remember_style(measurement)
         if measurement is not None:
             layer = self.document.layer_manager.get_by_id(measurement.layer_id)
             self.measurement_renderer.sync_one(

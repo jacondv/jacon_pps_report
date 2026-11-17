@@ -11,6 +11,7 @@ from pps.render.actors2d import polyline_actor
 from pps.render.picking import pick_nearest_point_3d, project_to_screen
 from pps.scene.commands import AddMeasurementCommand
 from pps.scene.measurements import DistanceMeasurement
+from pps.scene.styles import KIND_DISTANCE
 from pps.tools.base import MouseButton, PointerEvent, PointerEventType, Tool
 
 Point3D = Tuple[float, float, float]
@@ -93,7 +94,10 @@ class MeasureDistanceTool(Tool):
 
     def _finish(self, p1: Point3D, p2: Point3D) -> None:
         layer_id = self.ctx.document.layer_manager.nearest_layer_id(p1)
-        measurement = DistanceMeasurement(p1=tuple(p1), p2=tuple(p2), layer_id=layer_id)
+        color, font_size = self.ctx.default_style(KIND_DISTANCE)
+        measurement = DistanceMeasurement(
+            p1=tuple(p1), p2=tuple(p2), layer_id=layer_id, color=color, font_size=font_size
+        )
         self.ctx.undo_stack.push(AddMeasurementCommand(self.ctx.document, measurement))
 
         self._first_point = None
