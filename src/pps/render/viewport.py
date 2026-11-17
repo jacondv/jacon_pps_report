@@ -38,8 +38,21 @@ class Viewport(QWidget):
         self.overlay_renderer.InteractiveOff()
         self.plotter.ren_win.SetNumberOfLayers(2)
         self.plotter.ren_win.AddRenderer(self.overlay_renderer)
+        # The overlay also holds 3D content that must always stay on top of
+        # the cloud (measurement lines/outlines, anchored labels): it shares
+        # the scene camera so that content follows rotate/zoom/pan, and —
+        # being a separate layer with its own depth buffer — is never hidden
+        # behind cloud points. Re-checked before every render in case the
+        # plotter swaps its camera object.
+        self._sync_overlay_camera()
+        self.plotter.ren_win.AddObserver("StartEvent", lambda *_: self._sync_overlay_camera())
 
         self.overlay = Overlay(self.overlay_renderer)
+
+    def _sync_overlay_camera(self) -> None:
+        camera = self.plotter.renderer.GetActiveCamera()
+        if self.overlay_renderer.GetActiveCamera() is not camera:
+            self.overlay_renderer.SetActiveCamera(camera)
 
     def set_background(self, hex_color: str) -> None:
         """Independent of the UI theme: this color ends up baked into the

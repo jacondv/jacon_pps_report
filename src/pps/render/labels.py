@@ -181,7 +181,8 @@ class ScreenLabel:
 class AnchoredLabel:
     """Owns 3 actors: a small 3D marker at the anchor, a 3D billboard text
     (screen-facing, offset in pixels from the anchor), and a 2D leader line
-    on the overlay renderer connecting the two. The leader is recomputed
+    connecting the two. All three live on the overlay renderer (which shares
+    the scene camera), so the label is never hidden behind cloud points. The leader is recomputed
     before every render via a StartEvent observer, so it tracks the camera
     during interactive rotate/zoom/pan without any extra wiring."""
 
@@ -207,7 +208,7 @@ class AnchoredLabel:
         if marker_radius is None:
             marker_radius = default_marker_radius(plotter)
         self._marker_actor = self._build_marker(marker_radius, color)
-        plotter.renderer.AddActor(self._marker_actor)
+        overlay.renderer.AddActor(self._marker_actor)
 
         self._text_actor = vtkBillboardTextActor3D()
         self._text_actor.SetPosition(*self.anchor)
@@ -219,7 +220,7 @@ class AnchoredLabel:
         prop.SetBackgroundColor(*_DEFAULT_BG)
         prop.SetBackgroundOpacity(_DEFAULT_OPACITY)
         self._apply_text_color(color)
-        plotter.renderer.AddActor(self._text_actor)
+        overlay.renderer.AddActor(self._text_actor)
 
         self._leader_mapper = vtkPolyDataMapper2D()
         self._leader_actor = vtkActor2D()
@@ -309,8 +310,8 @@ class AnchoredLabel:
         except Exception:
             pass
         for actor, renderer in (
-            (self._marker_actor, self._plotter.renderer),
-            (self._text_actor, self._plotter.renderer),
+            (self._marker_actor, self._overlay.renderer),
+            (self._text_actor, self._overlay.renderer),
             (self._leader_actor, self._overlay.renderer),
         ):
             try:
