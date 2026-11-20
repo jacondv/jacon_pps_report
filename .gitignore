@@ -15,6 +15,7 @@ node_modules
 .next/
 .DS_Store
 .venv/
+.venv-*/
 venv/
 
 
@@ -33,6 +34,8 @@ __pycache__/
 # FILES
 # ======================
 *.pdf
+!docs/manual/User_Guide.pdf
+!src/pps/ui/help/User_Guide.pdf
 *.ply
 # ======================
 # IDE / Editor
@@ -49,7 +52,6 @@ data/
 dataset/
 data_raw/
 data_processed/
-packages/
 
 models/
 checkpoints/
@@ -86,3 +88,11 @@ installer_output/
 # Local machine state (không commit)
 # ======================
 .exclusion_added
+
+# ======================
+# AI assistant / agent tooling (local only, never committed)
+# ======================
+.claude/
+.agents/
+CLAUDE.md
+skills-lock.json

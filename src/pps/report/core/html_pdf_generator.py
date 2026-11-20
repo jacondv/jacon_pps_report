@@ -19,6 +19,7 @@ class HTMLPDFGenerator:
 
     def __init__(self, output_path):
         self.output_path = output_path
+        self._chart_path = None
 
     def generate(self, ctx):
         html = self._render_template(ctx)
@@ -41,15 +42,23 @@ class HTMLPDFGenerator:
                 'zoom': '1.0',
                 'footer-spacing': '2',
             }
-            pdfkit.from_file(html_path, self.output_path, options=options, configuration=config,verbose=True)
+            # verbose=False: with verbose=True pdfkit echoes wkhtmltopdf's
+            # output via sys.stdout.write(), and sys.stdout is None in the
+            # windowed (console=False) build. Failures still raise with
+            # wkhtmltopdf's stderr in the message.
+            pdfkit.from_file(html_path, self.output_path, options=options, configuration=config, verbose=False)
         except Exception as exc:
             logger.error("wkhtmltopdf failed: %s", exc)
             raise RuntimeError(f"wkhtmltopdf failed: {exc}") from exc
         finally:
-            try:
-                os.unlink(html_path)
-            except OSError:
-                pass
+            for temp_path in (html_path, self._chart_path):
+                if temp_path is None:
+                    continue
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
+            self._chart_path = None
 
         return self.output_path
 
@@ -84,6 +93,7 @@ class HTMLPDFGenerator:
             result_stats_rows=self._result_stats_rows(result),
             distribution_rows=self._distribution_rows(dist, target_min, target_max),
             chart_path=chart_path and self._escape_path(chart_path),
+            out_of_range_note=self._out_of_range_note(result),
             segment_notes=self._segment_notes(visible_layers),
             screenshot_path=self._escape_path(screenshot_path) if screenshot_path else None,
             layer_name=visible_layers_name,
@@ -174,6 +184,19 @@ class HTMLPDFGenerator:
             {'label': 'Target Range', 'value': f'{target_min} - {target_max} mm'},
         ]
 
+    @staticmethod
+    def _out_of_range_note(result):
+        """Warning shown under the distribution chart when some points were
+        thicker than the measurable range (treated as noise); None if none.
+        A high share usually means the pre-scan and post-scan are misaligned."""
+        if result is None or not getattr(result, 'out_of_range_count', 0):
+            return None
+        return (
+            f'{result.out_of_range_count:,} points ({result.out_of_range_percent:.1f}%) '
+            f'exceed the measurable range ({result.max_measurable_mm:.0f} mm) and were '
+            f'excluded from the thickness figures - possibly noise.'
+        )
+
     def _format_shotcrete_applied(self, target_min, target_max):
         if target_min is None or target_max is None:
             return 'N/A'
@@ -229,11 +252,12 @@ class HTMLPDFGenerator:
         ax.grid(axis='y', linestyle='--', alpha=0.3)
         plt.tight_layout()
 
-        tmp_dir = tempfile.gettempdir()
-        chart_path = os.path.join(tmp_dir, 'pps_report_distribution.png')
+        fd, chart_path = tempfile.mkstemp(suffix='.png', prefix='pps_report_distribution_')
+        os.close(fd)
         fig.savefig(chart_path, dpi=150)
         plt.close(fig)
         logger.debug("Saved distribution chart to: %s", chart_path)
+        self._chart_path = chart_path
         return chart_path
 
     def _escape_path(self, path):
