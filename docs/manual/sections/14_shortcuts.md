@@ -14,6 +14,19 @@ title: Keyboard Shortcuts
 | <kbd>N</kbd> / <kbd>5</kbd> | Note |
 | <kbd>G</kbd> / <kbd>6</kbd> | Annotation |
 
+### Camera Views
+
+| Shortcut | View |
+| --- | --- |
+| <kbd>I</kbd> | Iso |
+| <kbd>T</kbd> | Top |
+| <kbd>Shift</kbd>+<kbd>T</kbd> | Bottom |
+| <kbd>F</kbd> | Front |
+| <kbd>B</kbd> | Back |
+| <kbd>R</kbd> | Right |
+| <kbd>L</kbd> | Left |
+| <kbd>Home</kbd> | Reset view |
+
 ### General
 
 | Shortcut | Action |

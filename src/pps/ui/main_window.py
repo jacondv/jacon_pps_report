@@ -10,9 +10,9 @@ import platform
 import subprocess
 import tempfile
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QToolBar
 
 
 from pps.app.settings import AppSettings
@@ -43,6 +43,7 @@ from pps.tools.region_select import RegionSelectTool
 from pps.ui.dialogs.about_dialog import show_about
 from pps.ui.dialogs.settings_dialog import SettingsDialog
 from pps.ui.dialogs.user_guide import open_user_guide, open_user_guide_pdf
+from pps.ui.widgets.floating_bar import ANCHOR_BOTTOM, ANCHOR_LEFT, ANCHOR_TOP_RIGHT, FloatingBar
 from pps.ui.widgets.inline_note_editor import open_inline_note_editor
 from pps.ui.widgets.spinner import Spinner
 from pps.ui.docks.project_dock import ProjectDock
@@ -55,6 +56,10 @@ from pps.ui.toolbars.tool_toolbar import ToolToolbar
 from pps.ui.toolbars.view_toolbar import ViewToolbar
 
 logger = logging.getLogger(__name__)
+
+# Bump when the dock/toolbar layout changes, so a window state saved by an
+# older layout is not restored on top of the new one.
+_WINDOW_STATE_VERSION = 2
 
 _DISTANCE_FIELD_PRIORITY = ("distances", "distance", "thickness", "scalar_distances")
 
@@ -112,6 +117,9 @@ class MainWindow(QMainWindow):
         self._connect_document_signals()
         self.settings_store.changed.connect(self._on_display_settings_changed)
 
+        # The as-built dock/toolbar arrangement, captured before any saved
+        # state is applied, is what View > Reset Layout goes back to.
+        self._default_window_state = self.saveState(_WINDOW_STATE_VERSION)
         self._restore_window_state()
         logger.debug("MainWindow: __init__ complete")
 
@@ -258,19 +266,11 @@ class MainWindow(QMainWindow):
         main_toolbar.setObjectName("toolbar_main")
         main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
+        # Workflow: Open PLY -> Calculate -> Export PDF.
         self.action_open = QAction("Open PLY…", self)
         self.action_open.setShortcut(QKeySequence.StandardKey.Open)
         self.action_open.triggered.connect(self._on_open_file)
         main_toolbar.addAction(self.action_open)
-
-        main_toolbar.addSeparator()
-
-        self.action_undo = self.document.undo_stack.createUndoAction(self, "Undo")
-        self.action_undo.setShortcut(QKeySequence.StandardKey.Undo)
-        self.action_redo = self.document.undo_stack.createRedoAction(self, "Redo")
-        self.action_redo.setShortcut(QKeySequence.StandardKey.Redo)
-        main_toolbar.addAction(self.action_undo)
-        main_toolbar.addAction(self.action_redo)
 
         main_toolbar.addSeparator()
 
@@ -284,17 +284,90 @@ class MainWindow(QMainWindow):
         self.action_export_pdf = QAction("Export PDF…", self)
         self.action_export_pdf.setShortcut(QKeySequence("Ctrl+E"))
         self.action_export_pdf.triggered.connect(self._on_export_pdf)
+        main_toolbar.addSeparator()
         main_toolbar.addAction(self.action_export_pdf)
 
-        self.tool_toolbar = ToolToolbar(self.tool_manager, self)
-        self.addToolBar(self.tool_toolbar)
-        self.view_toolbar = ViewToolbar(self.viewport, self)
-        self.addToolBar(self.view_toolbar)
+        self.action_undo = self.document.undo_stack.createUndoAction(self, "Undo")
+        self.action_undo.setShortcut(QKeySequence.StandardKey.Undo)
+        self.action_redo = self.document.undo_stack.createRedoAction(self, "Redo")
+        self.action_redo.setShortcut(QKeySequence.StandardKey.Redo)
+        # The undo stack renames these after every command ("Undo Add
+        # segment 'Segment_1'"): keep the button label short and fixed so
+        # the action bar doesn't grow, and put the full text in the tooltip.
+        self.action_undo.setIconText("Undo")
+        self.action_redo.setIconText("Redo")
+        self.document.undo_stack.undoTextChanged.connect(self._update_undo_tooltips)
+        self.document.undo_stack.redoTextChanged.connect(self._update_undo_tooltips)
+        self._update_undo_tooltips()
 
         self.action_select_all = QAction("Select All", self)
         self.action_select_all.setShortcut(QKeySequence.StandardKey.SelectAll)
         self.action_select_all.triggered.connect(self._on_select_all)
-        self.addAction(self.action_select_all)  # keyboard-only, no toolbar/menu slot needed
+
+        self._build_floating_bars()
+
+    def _update_undo_tooltips(self, *_args) -> None:
+        self.action_undo.setToolTip(self.action_undo.text())
+        self.action_redo.setToolTip(self.action_redo.text())
+
+    def _build_floating_bars(self) -> None:
+        """Toolbars floating over the 3D view: tools down the left edge,
+        camera views in the top-right corner, undo/redo and the selection
+        actions along the bottom."""
+        overlay_parent = self.viewport.interactor_widget
+
+        self.tool_toolbar = ToolToolbar(self.tool_manager, self)
+        self.tools_bar = FloatingBar(overlay_parent, self.tool_toolbar, ANCHOR_LEFT)
+
+        self.view_toolbar = ViewToolbar(self.viewport, self)
+        self.views_bar = FloatingBar(overlay_parent, self.view_toolbar, ANCHOR_TOP_RIGHT)
+        # Views only reachable from the "More" menu still need live shortcuts.
+        self.addActions(self.view_toolbar.more_menu.actions())
+
+        self.action_toolbar = QToolBar("Actions", self)
+        self.action_toolbar.setObjectName("toolbar_actions")
+        self.action_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.action_toolbar.setIconSize(QSize(18, 18))
+        self.action_toolbar.addAction(self.action_undo)
+        self.action_toolbar.addAction(self.action_redo)
+        self.action_toolbar.addSeparator()
+        self.action_toolbar.addAction(self.action_select_all)
+        dock = self.selection_dock
+        self.action_toolbar.addAction(dock.action_invert)
+        self.action_toolbar.addAction(dock.action_clear)
+        self.action_toolbar.addSeparator()
+        self.action_toolbar.addAction(dock.action_extract_inside)
+        self.action_toolbar.addAction(dock.action_extract_outside)
+        self.actions_bar = FloatingBar(overlay_parent, self.action_toolbar, ANCHOR_BOTTOM)
+
+        self._floating_bars = {
+            "tools": self.tools_bar,
+            "views": self.views_bar,
+            "actions": self.actions_bar,
+        }
+        for key, bar in self._floating_bars.items():
+            saved = self.settings.value(f"floating_bars/{key}")
+            if saved is None:
+                pass
+            elif isinstance(saved, (list, tuple)) and len(saved) == 2:
+                try:
+                    bar.set_position_fraction((float(saved[0]), float(saved[1])))
+                except (TypeError, ValueError):
+                    self._discard_floating_bar_position(key, saved)
+            else:
+                self._discard_floating_bar_position(key, saved)
+            bar.moved.connect(lambda k=key, b=bar: self._save_floating_bar(k, b))
+
+    def _discard_floating_bar_position(self, key: str, saved) -> None:
+        logger.warning("Ignoring invalid saved position for floating bar %r: %r", key, saved)
+        self.settings.remove(f"floating_bars/{key}")
+
+    def _save_floating_bar(self, key: str, bar: FloatingBar) -> None:
+        frac = bar.position_fraction()
+        if frac is None:
+            self.settings.remove(f"floating_bars/{key}")
+        else:
+            self.settings.setValue(f"floating_bars/{key}", [frac[0], frac[1]])
 
     def _build_menus(self) -> None:
         menu_bar = self.menuBar()
@@ -771,6 +844,7 @@ class MainWindow(QMainWindow):
             (self.action_open, "open"),
             (self.action_undo, "undo"),
             (self.action_redo, "redo"),
+            (self.action_select_all, "select_all"),
             (self.action_calculate, "calculate"),
             (self.action_export_pdf, "export_pdf"),
             (self.action_save_project, "save"),
@@ -941,18 +1015,26 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
         state = self.settings.value("window/state")
         if state is not None:
-            self.restoreState(state)
+            # A state saved by an older layout (different version) is
+            # ignored, so the new default layout applies once.
+            self.restoreState(state, _WINDOW_STATE_VERSION)
 
     def _reset_layout(self) -> None:
-        self.settings.remove("window/geometry")
-        self.settings.remove("window/state")
-        QMessageBox.information(self, "Reset Layout", "Restart the application to apply the reset layout.")
+        """Put the docks, toolbars and floating bars back where they start
+        out, right away. (Only removing the saved state did nothing: closing
+        the app saved the current layout again before the next start.)"""
+        self.restoreState(self._default_window_state, _WINDOW_STATE_VERSION)
+        self.settings.setValue("window/state", self._default_window_state)
+        self.settings.remove("floating_bars")
+        for bar in self._floating_bars.values():
+            bar.reset_position()
+        self.statusBar().showMessage("Layout reset", 4000)
 
     def closeEvent(self, event) -> None:
         if not self._confirm_discard_unsaved():
             event.ignore()
             return
         self.settings.setValue("window/geometry", self.saveGeometry())
-        self.settings.setValue("window/state", self.saveState())
+        self.settings.setValue("window/state", self.saveState(_WINDOW_STATE_VERSION))
         self.viewport.close()
         event.accept()

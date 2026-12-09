@@ -1,9 +1,11 @@
 """
-Selection dock: region-select mode, thickness filter, extract/crop
-segment, invert/clear/select-all — everything that doesn't need a mouse
-tool active.
+Selection dock: region-select mode, thickness filter and the selection
+status. The selection actions (select all / invert / clear / extract
+inside / extract outside) are exposed as QActions, shown on the floating
+action bar at the bottom of the 3D view.
 """
 
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
     QDockWidget,
@@ -78,36 +80,21 @@ class SelectionDock(QDockWidget):
         btn_filter = QPushButton("Select by Thickness")
         btn_filter.clicked.connect(self._on_filter_clicked)
         filter_layout.addWidget(btn_filter)
-        layout.addWidget(filter_group)
-
-        actions_group = QGroupBox("Actions")
-        actions_layout = QVBoxLayout(actions_group)
 
         self.lbl_selection_count = QLabel("No selection")
-        actions_layout.addWidget(self.lbl_selection_count)
-
-        row1 = QHBoxLayout()
-        self.btn_select_all = QPushButton("Select All")
-        self.btn_select_all.clicked.connect(self._on_select_all)
-        self.btn_invert = QPushButton("Invert")
-        self.btn_invert.clicked.connect(self._on_invert)
-        self.btn_clear = QPushButton("Clear")
-        self.btn_clear.clicked.connect(self._on_clear)
-        row1.addWidget(self.btn_select_all)
-        row1.addWidget(self.btn_invert)
-        row1.addWidget(self.btn_clear)
-        actions_layout.addLayout(row1)
-
-        self.btn_extract = QPushButton("Extract Inside")
-        self.btn_extract.clicked.connect(self._on_extract_segment)
-        actions_layout.addWidget(self.btn_extract)
-
-        self.btn_crop = QPushButton("Extract Outside")
-        self.btn_crop.clicked.connect(self._on_crop)
-        actions_layout.addWidget(self.btn_crop)
-
-        layout.addWidget(actions_group)
+        filter_layout.addWidget(self.lbl_selection_count)
+        layout.addWidget(filter_group)
         layout.addStretch()
+
+        self.action_invert = QAction("Invert", self)
+        self.action_invert.triggered.connect(self._on_invert)
+        self.action_clear = QAction("Clear", self)
+        self.action_clear.triggered.connect(self._on_clear)
+        self.action_extract_inside = QAction("Extract Inside", self)
+        self.action_extract_inside.triggered.connect(self._on_extract_segment)
+        self.action_extract_outside = QAction("Extract Outside", self)
+        self.action_extract_outside.triggered.connect(self._on_crop)
+        self._refresh_selection_count()
 
         scroll.setWidget(content)
         self.setWidget(scroll)
@@ -116,11 +103,10 @@ class SelectionDock(QDockWidget):
         document.reset.connect(self._refresh_selection_count)
 
     def set_icon_color(self, color: str) -> None:
-        self.btn_select_all.setIcon(load_icon("select_all", color))
-        self.btn_invert.setIcon(load_icon("invert", color))
-        self.btn_clear.setIcon(load_icon("clear", color))
-        self.btn_extract.setIcon(load_icon("extract_inside", color))
-        self.btn_crop.setIcon(load_icon("extract_outside", color))
+        self.action_invert.setIcon(load_icon("invert", color))
+        self.action_clear.setIcon(load_icon("clear", color))
+        self.action_extract_inside.setIcon(load_icon("extract_inside", color))
+        self.action_extract_outside.setIcon(load_icon("extract_outside", color))
 
     # ------------------------------------------------------------------ mode
     def _on_mode_changed(self, index: int) -> None:
@@ -139,10 +125,6 @@ class SelectionDock(QDockWidget):
         self.document.selection_changed.emit()
 
     # ------------------------------------------------------------------ selection ops
-    def _on_select_all(self) -> None:
-        self.document.selection.select_all()
-        self.document.selection_changed.emit()
-
     def _on_invert(self) -> None:
         self.document.selection.invert()
         self.document.selection_changed.emit()
@@ -166,6 +148,10 @@ class SelectionDock(QDockWidget):
 
     def _on_crop(self) -> None:
         selection = self.document.selection
+        if selection.is_empty():
+            # Inverting nothing would select the whole cloud and copy it all
+            # into a new segment.
+            return
         selection.invert()
         cmd = None
         try:
@@ -200,3 +186,7 @@ class SelectionDock(QDockWidget):
         self.lbl_selection_count.setText(
             "No selection" if count == 0 else f"Selected: {count:,} points"
         )
+        # Clear/extract only make sense with something selected (Invert of
+        # nothing = select everything, which is fine).
+        for action in (self.action_clear, self.action_extract_inside, self.action_extract_outside):
+            action.setEnabled(count > 0)

@@ -29,8 +29,9 @@ Typical end-to-end workflow:
 
 ```figure
 image: overview_main_window.png
-caption: The main window: tool toolbar across the top-middle, the
-  **Project** and **Selection** docks on the left, **Properties** and
+caption: The main window: the workflow toolbar at the top, the tool bar
+  down the left of the 3D view, the view bar top-right and the action bar
+  at the bottom; the **Project** and **Selection** docks on the left, **Properties** and
   **Results** on the right, and the 3D viewport in the center with the
   thickness color legend.
 ```

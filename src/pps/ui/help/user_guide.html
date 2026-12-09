@@ -334,8 +334,9 @@
       <figure>
               <img src="images/overview_main_window.png" alt="">
               <figcaption>
-                The main window: tool toolbar across the top-middle, the
-        <strong>Project</strong> and <strong>Selection</strong> docks on the left, <strong>Properties</strong> and
+                The main window: the workflow toolbar at the top, the tool bar
+        down the left of the 3D view, the view bar top-right and the action bar
+        at the bottom; the <strong>Project</strong> and <strong>Selection</strong> docks on the left, <strong>Properties</strong> and
         <strong>Results</strong> on the right, and the 3D viewport in the center with the
         thickness color legend.
               </figcaption>
@@ -344,7 +345,7 @@
 
     <section id="interface">
       <h2><span class="num">2</span> Interface Tour</h2>
-      <p>The main window is built from a menu bar, two toolbars, a central 3D viewport, and four dockable panels:</p>
+      <p>The main window is built from a menu bar, the main toolbar, a central 3D viewport with three floating bars, and four dockable panels:</p>
       <table>
       <thead>
       <tr>
@@ -355,11 +356,19 @@
       <tbody>
       <tr>
       <td><strong>Main toolbar</strong></td>
-      <td>Open PLY, Undo/Redo, Calculate, Export PDF</td>
+      <td>The workflow in order: Open PLY → Calculate → Export PDF</td>
       </tr>
       <tr>
-      <td><strong>Tool toolbar</strong></td>
-      <td>The six interaction tools — Navigate, Select, Distance, Area, Note, Annotation — plus quick view-orientation buttons (Reset, Top, Bottom, Front, Back, Right, Left, Iso)</td>
+      <td><strong>Tool bar</strong> (left edge of the 3D view)</td>
+      <td>The six interaction tools — Navigate, Select, Distance, Area, Note, Annotation</td>
+      </tr>
+      <tr>
+      <td><strong>View bar</strong> (top-right of the 3D view)</td>
+      <td>Camera presets: Iso, Top, Front, the other sides under <strong>More</strong>, and Reset</td>
+      </tr>
+      <tr>
+      <td><strong>Action bar</strong> (bottom of the 3D view)</td>
+      <td>Undo/Redo and the selection actions: Select All, Invert, Clear, Extract Inside, Extract Outside</td>
       </tr>
       <tr>
       <td><strong>Project dock</strong></td>
@@ -367,7 +376,7 @@
       </tr>
       <tr>
       <td><strong>Selection dock</strong></td>
-      <td>Region-select shape, thickness filter, and segment extraction/crop actions</td>
+      <td>Region-select shape, thickness filter, and the current selection count</td>
       </tr>
       <tr>
       <td><strong>Properties dock</strong></td>
@@ -379,7 +388,7 @@
       </tr>
       </tbody>
       </table>
-      <p>Every dock can be dragged to a different edge of the window, floated as its own window, or hidden/shown from the <code>View</code> menu. If the layout ever gets into an awkward state, use <code>View → Reset Layout</code> to restore the default arrangement.</p>
+      <p>Every dock can be dragged to a different edge of the window, floated as its own window, or hidden/shown from the <code>View</code> menu. The three floating bars over the 3D view can be dragged by their dotted grip to any spot inside the view; their positions are remembered. If the layout ever gets into an awkward state, use <code>View → Reset Layout</code> to put the docks and the floating bars back in their default places immediately.</p>
     </section>
 
     <section id="open-file">
@@ -440,12 +449,12 @@
     <section id="navigation">
       <h2><span class="num">5</span> 3D Navigation & Tools</h2>
       <h3>Camera controls</h3>
-      <p>Left-drag to orbit, right-drag or scroll to zoom, middle-drag to pan. The view-orientation buttons on the right side of the tool toolbar (<strong>Reset, Top, Bottom, Front, Back, Right, Left, Iso</strong>) snap the camera to standard viewpoints.</p>
+      <p>Left-drag to orbit, right-drag or scroll to zoom, middle-drag to pan. The view bar in the top-right corner of the 3D view (<strong>Iso, Top, Front</strong>, with <strong>Bottom, Back, Right, Left</strong> under <strong>More</strong>, and <strong>Reset</strong>) snaps the camera to standard viewpoints.</p>
       <h3>The six tools</h3>
       <figure style="max-width:60%;margin-left:auto;margin-right:auto;">
               <img src="images/navigation_tool_toolbar.png" alt="">
               <figcaption>
-                Tool toolbar: Navigate, Select, Distance, Area, Note, Annotation.
+                Tool bar: Navigate, Select, Distance, Area, Note, Annotation.
               </figcaption>
             </figure>
       <table>
@@ -509,12 +518,12 @@
       <h3>Filtering by thickness</h3>
       <p>The <em>Filter by Thickness</em> panel lets you type a thickness range and click <strong>Select by Thickness</strong> to automatically select every point whose value falls inside it — useful for isolating under- or over-sprayed areas without manually drawing a shape.</p>
       <h3>Extracting a segment</h3>
-      <p>Once you have a selection, two actions turn it into a new segment (layer):</p>
+      <p>Once you have a selection, two actions on the action bar at the bottom of the 3D view turn it into a new segment (layer):</p>
       <ul>
       <li><strong>Extract Inside</strong> — creates a new segment from the points <em>inside</em> the current selection.</li>
       <li><strong>Extract Outside</strong> — creates a new segment from the points <em>outside</em> the current selection (crop away what's selected).</li>
       </ul>
-      <p>The other Actions buttons — <strong>Select All</strong>, <strong>Invert</strong>, and <strong>Clear</strong> — operate on the current selection without creating a segment.</p>
+      <p>The other selection buttons on that bar — <strong>Select All</strong>, <strong>Invert</strong>, and <strong>Clear</strong> — operate on the current selection without creating a segment.</p>
       <p>A newly extracted segment is shown on its own (every other layer is temporarily hidden) and appears as a new top-level entry in the <a href="#project-tree">Project tree</a>. Notes, Annotations and measurements placed on a segment belong to it and will hide/show together with it.</p>
     </section>
 
@@ -785,6 +794,49 @@
       <tr>
       <td><kbd>G</kbd> / <kbd>6</kbd></td>
       <td>Annotation</td>
+      </tr>
+      </tbody>
+      </table>
+      <h3>Camera Views</h3>
+      <table>
+      <thead>
+      <tr>
+      <th>Shortcut</th>
+      <th>View</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td><kbd>I</kbd></td>
+      <td>Iso</td>
+      </tr>
+      <tr>
+      <td><kbd>T</kbd></td>
+      <td>Top</td>
+      </tr>
+      <tr>
+      <td><kbd>Shift</kbd>+<kbd>T</kbd></td>
+      <td>Bottom</td>
+      </tr>
+      <tr>
+      <td><kbd>F</kbd></td>
+      <td>Front</td>
+      </tr>
+      <tr>
+      <td><kbd>B</kbd></td>
+      <td>Back</td>
+      </tr>
+      <tr>
+      <td><kbd>R</kbd></td>
+      <td>Right</td>
+      </tr>
+      <tr>
+      <td><kbd>L</kbd></td>
+      <td>Left</td>
+      </tr>
+      <tr>
+      <td><kbd>Home</kbd></td>
+      <td>Reset view</td>
       </tr>
       </tbody>
       </table>
