@@ -14,6 +14,7 @@ from typing import Callable, Optional, Tuple
 from pps.render.picking import pick_nearest_point_3d
 from pps.scene.annotations import NoteAnnotation
 from pps.scene.commands import AddNoteCommand
+from pps.scene.styles import KIND_ANNOTATION
 from pps.tools.base import MouseButton, PointerEvent, PointerEventType, Tool, default_note_editor
 
 NoteEditor = Callable[[Optional[NoteAnnotation], Tuple[float, float]], Optional[dict]]
@@ -45,12 +46,13 @@ class AnnotationTool(Tool):
         if result is None:
             return
         document = self.ctx.document
+        default_color, default_size = self.ctx.default_style(KIND_ANNOTATION)
         note = NoteAnnotation(
             anchor=tuple(anchor),
             text=result["text"],
             layer_id=document.layer_manager.nearest_layer_id(anchor),
-            color=result.get("color", "#ffd166"),
-            font_size=result.get("font_size", 14),
+            color=result.get("color", default_color),
+            font_size=result.get("font_size", default_size),
         )
         self.ctx.undo_stack.push(AddNoteCommand(document, note))
         self.ctx.finish_command()

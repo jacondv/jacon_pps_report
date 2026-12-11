@@ -10,7 +10,9 @@ bottom-left), already corrected for devicePixelRatio by ToolManager.
 from abc import ABC
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
+
+from pps.scene.styles import DEFAULT_STYLES
 
 
 class PointerEventType(Enum):
@@ -60,6 +62,7 @@ class ToolContext:
         move_object_preview: Optional[Callable[..., None]] = None,
         set_highlighted: Optional[Callable[[Optional[str], Optional[str]], None]] = None,
         finish_command: Optional[Callable[[], None]] = None,
+        default_style: Optional[Callable[[str], Tuple[str, int]]] = None,
     ):
         self.document = document
         self.viewport = viewport
@@ -79,6 +82,9 @@ class ToolContext:
         # switch back to Navigate automatically, instead of staying armed
         # for another one.
         self.finish_command = finish_command or (lambda: None)
+        # (color, font size) a new object of a style kind (see
+        # pps.scene.styles) starts with — the last one the user chose.
+        self.default_style = default_style or (lambda kind: DEFAULT_STYLES[kind])
 
 
 class Tool(ABC):

@@ -1,12 +1,8 @@
 """
 Run the area/volume/distribution calculation pipeline.
 
-This replicates CalculationWorker.run() from the old gui/main_window.py
-exactly: `calculate_area_and_volume()` mutates `distances` in place (clips
-|d|<12 and |d|>500 to 0), and `calculate_thickness_distribution()` is then
-called on that SAME mutated array. The order and the shared array are load
-bearing for the reported Below/Within/Above counts — do not "fix" this by
-passing a copy.
+Both steps clean the distances the same way (|d|, < 12 mm -> 0) and leave
+out points above `max_measurable_mm`; neither modifies `distances`.
 """
 
 from typing import Tuple
@@ -14,16 +10,13 @@ from typing import Tuple
 import numpy as np
 
 from pps.core.calculator import (
+    DEFAULT_MAX_MEASURABLE_MM,
     CalculationResult,
     ThicknessDistribution,
     calculate_area_and_volume,
     calculate_thickness_distribution,
 )
-from pps.core.surface_area import surface_area
-
-# Same radii as calculate_area_and_volume() uses for the report's surface
-# area — the Measure Area tool must stay consistent with the report number.
-AREA_MEASUREMENT_RADII = (0.05, 0.1)
+from pps.core.surface_area import DEFAULT_AREA_PARAMS, AreaParams, surface_area
 
 
 def run_analysis(
@@ -31,17 +24,20 @@ def run_analysis(
     distances: np.ndarray,
     target_min: float,
     target_max: float,
+    max_measurable_mm: float = DEFAULT_MAX_MEASURABLE_MM,
+    area_params: AreaParams = DEFAULT_AREA_PARAMS,
 ) -> Tuple[CalculationResult, ThicknessDistribution]:
-    calc = calculate_area_and_volume(points, distances, target_min=target_min)
-    dist = calculate_thickness_distribution(distances, target_min, target_max)
+    calc = calculate_area_and_volume(
+        points, distances, target_min=target_min, max_measurable_mm=max_measurable_mm,
+        area_params=area_params,
+    )
+    dist = calculate_thickness_distribution(
+        distances, target_min, target_max, max_measurable_mm=max_measurable_mm
+    )
     return calc, dist
 
 
-def compute_area_m2(points: np.ndarray, radii: Tuple[float, float] = AREA_MEASUREMENT_RADII) -> float:
-    """Surface area (m²) of a raw point set via the same BPA method/radii
-    used for the report's surface area — used by the Measure Area tool."""
-    import open3d as o3d
-
-    pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(np.asarray(points, dtype=np.float64))
-    return surface_area(pcd, radii=radii)
+def compute_area_m2(points: np.ndarray, area_params: AreaParams = DEFAULT_AREA_PARAMS) -> float:
+    """Surface area (m²) of a raw point set with the same BPA settings as
+    the report's surface area — used by the Measure Area tool."""
+    return surface_area(points, area_params)

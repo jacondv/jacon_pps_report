@@ -2,4 +2,4 @@
 
 # Single source of the version: About dialog, the exe's version resource
 # (build.spec) and, through that, the installer (installer.iss).
-__version__ = "3.1.0"
+__version__ = "3.2.0"

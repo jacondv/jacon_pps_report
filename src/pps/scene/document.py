@@ -39,6 +39,7 @@ class Document(QObject):
     measurement_removed = Signal(str)
 
     targets_changed = Signal(float, float)
+    report_info_changed = Signal()  # project-info overrides edited
     dirty_changed = Signal(bool)
 
     def __init__(self, parent=None):
@@ -117,6 +118,21 @@ class Document(QObject):
         )
         self.reset.emit()
         return layer
+
+    def _set_report_overrides(self, overrides: dict) -> None:
+        """Replace the hand-edited report values (undo/redo goes through
+        SetReportInfoCommand). Blank values and values equal to the one
+        parsed from the file name are dropped, so they follow the file."""
+        info = self.project_info
+        if info is None:
+            return
+        info.overrides = {
+            key: value.strip()
+            for key, value in overrides.items()
+            if value and value.strip() and value.strip() != info.parsed_value(key)
+        }
+        self.mark_dirty()
+        self.report_info_changed.emit()
 
     def set_targets(self, target_min: float, target_max: float) -> None:
         self.target_min = target_min

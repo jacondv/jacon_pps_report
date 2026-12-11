@@ -48,8 +48,10 @@ def test_sync_area_creates_3d_outline_and_label():
 
     assert measurement.id in renderer._labels
     outline_actor = renderer._world_actors[measurement.id]
-    # A world-space actor in the 3D scene (follows the camera), not a 2D overlay.
-    assert renderer._plotter.renderer.HasViewProp(outline_actor)
+    # A world-space 3D actor on the overlay renderer (shares the scene camera,
+    # drawn on top of the cloud).
+    assert renderer._overlay.renderer.HasViewProp(outline_actor)
+    assert not renderer._plotter.renderer.HasViewProp(outline_actor)
     assert outline_actor.GetMapper().GetInput().GetNumberOfPoints() == 3
 
 

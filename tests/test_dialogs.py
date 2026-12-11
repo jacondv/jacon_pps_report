@@ -47,3 +47,20 @@ def test_app_icon_is_the_bundled_logo(qtbot):
     assert APP_ICON_PATH.endswith("app.ico")
     assert not app_icon().isNull()
     assert max(size.width() for size in app_icon().availableSizes()) >= 256
+
+
+def test_color_button_does_not_restyle_the_color_picker(qtbot):
+    """The swatch is an icon, not a background-color style sheet: a
+    selector-less style sheet cascaded into the QColorDialog opened from the
+    button and painted the whole picker in the chosen color."""
+    from pps.app.dialogs import ColorButton
+
+    button = ColorButton("#ff00ff", "Area color")
+    qtbot.addWidget(button)
+    button.set_color("#00ff00")
+
+    assert button.styleSheet() == ""
+    assert button.color() == "#00ff00"
+    image = button.icon().pixmap(button.iconSize()).toImage()
+    center = image.pixelColor(image.width() // 2, image.height() // 2)
+    assert center.name() == "#00ff00"

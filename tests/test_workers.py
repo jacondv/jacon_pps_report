@@ -5,7 +5,7 @@ from pps.app.workers import AreaMeasureWorker
 
 
 def test_area_measure_worker_emits_result(qtbot, monkeypatch):
-    monkeypatch.setattr(workers_module, "compute_area_m2", lambda points: 99.0)
+    monkeypatch.setattr(workers_module, "compute_area_m2", lambda points, params: 99.0)
 
     worker = AreaMeasureWorker("m1", np.zeros((3, 3)))
     with qtbot.waitSignal(worker.finished_ok, timeout=2000) as blocker:
@@ -15,7 +15,7 @@ def test_area_measure_worker_emits_result(qtbot, monkeypatch):
 
 
 def test_area_measure_worker_emits_failure_on_exception(qtbot, monkeypatch):
-    def boom(points):
+    def boom(points, params):
         raise RuntimeError("bpa exploded")
 
     monkeypatch.setattr(workers_module, "compute_area_m2", boom)

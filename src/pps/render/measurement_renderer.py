@@ -3,6 +3,10 @@ Syncs Document measurements (distance/area) to on-screen visuals. Listens
 to nothing itself — MainWindow (Phase 6) calls sync_one()/remove()/clear()
 from Document's measurement_added/changed/removed/reset signal handlers,
 keeping this a pure "data -> actors" mapper like LayerRenderer.
+
+Every actor (line, outline, label) lives on the overlay renderer, which
+shares the scene camera but has its own depth buffer, so measurements are
+always drawn on top of the cloud instead of disappearing behind points.
 """
 
 from typing import Dict, Iterable, Tuple, Union
@@ -18,18 +22,12 @@ from pps.scene.measurements import AreaMeasurement, DistanceMeasurement
 
 Measurement = Union[DistanceMeasurement, AreaMeasurement]
 
-# Depth-buffer units an area outline is pulled toward the camera; enough to
-# win against cloud points at the same depth, too little to show through the
-# cloud when viewed from behind.
-OUTLINE_DEPTH_OFFSET_UNITS = -2000.0
-
-
 class MeasurementRenderer:
     def __init__(self, plotter, overlay):
         self._plotter = plotter
         self._overlay = overlay
         self._labels: Dict[str, AnchoredLabel] = {}
-        # Geometry in the 3D scene: a distance's line or an area's outline.
+        # 3D geometry on the overlay: a distance's line or an area's outline.
         self._world_actors: Dict[str, vtkActor] = {}
 
     def sync_all(self, measurements: Iterable[Measurement], layer_manager=None) -> None:
@@ -56,7 +54,7 @@ class MeasurementRenderer:
         actor = self._world_actors.pop(measurement_id, None)
         if actor is not None:
             try:
-                self._plotter.renderer.RemoveActor(actor)
+                self._overlay.renderer.RemoveActor(actor)
             except Exception:
                 pass
 
@@ -91,7 +89,7 @@ class MeasurementRenderer:
         actor.GetProperty().SetColor(*hex_to_rgb(measurement.color))
         actor.GetProperty().SetLineWidth(2.0)
         actor.SetVisibility(visible)
-        self._plotter.renderer.AddActor(actor)
+        self._overlay.renderer.AddActor(actor)
         self._world_actors[measurement.id] = actor
 
         midpoint = _midpoint(measurement.p1, measurement.p2)
@@ -114,7 +112,7 @@ class MeasurementRenderer:
         if len(measurement.outline) >= 3:
             actor = _outline_actor(measurement.outline, measurement.color)
             actor.SetVisibility(visible)
-            self._plotter.renderer.AddActor(actor)
+            self._overlay.renderer.AddActor(actor)
             self._world_actors[measurement.id] = actor
 
         text = "…" if measurement.area_m2 is None else f"{measurement.area_m2:.2f} m²"
@@ -132,9 +130,8 @@ class MeasurementRenderer:
 
 
 def _outline_actor(outline, color: str) -> vtkActor:
-    """Closed polyline through the outline's cloud points. It lies exactly
-    on the surface, so it is drawn as thick tubes and pulled slightly toward
-    the camera to stay visible over the (equally deep) rendered points."""
+    """Closed polyline through the outline's cloud points, drawn as thick
+    tubes (it is rendered on the overlay, so it never hides behind points)."""
     points = vtkPoints()
     for p in outline:
         points.InsertNextPoint(*p)
@@ -148,8 +145,6 @@ def _outline_actor(outline, color: str) -> vtkActor:
 
     mapper = vtkPolyDataMapper()
     mapper.SetInputData(poly)
-    mapper.SetResolveCoincidentTopologyToPolygonOffset()
-    mapper.SetRelativeCoincidentTopologyLineOffsetParameters(0.0, OUTLINE_DEPTH_OFFSET_UNITS)
 
     actor = vtkActor()
     actor.SetMapper(mapper)

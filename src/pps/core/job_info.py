@@ -8,7 +8,7 @@ target_thickness/tolerance keys must stay exactly as before.
 import json
 import logging
 import os
-from typing import Tuple
+from typing import Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +16,20 @@ DEFAULT_TARGET_MIN_NO_JOB_INFO = 40.0
 DEFAULT_TARGET_MAX_NO_JOB_INFO = 60.0
 DEFAULT_TARGET_THICKNESS = 30
 DEFAULT_TOLERANCE = 10
+
+
+def read_project_name(ply_filepath: str) -> Optional[str]:
+    """The `project` field of the job_info.json next to the PLY (shown as
+    Site on the report), or None if there is no file / no such field."""
+    job_info_path = os.path.join(os.path.dirname(ply_filepath), 'job_info.json')
+    try:
+        with open(job_info_path, 'r', encoding='utf-8') as f:
+            project = json.load(f).get('project')
+    except (OSError, ValueError, AttributeError):
+        return None
+    if isinstance(project, str) and project.strip():
+        return project.strip()
+    return None
 
 
 def resolve_targets(ply_filepath: str) -> Tuple[float, float]:

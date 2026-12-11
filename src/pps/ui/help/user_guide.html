@@ -334,8 +334,9 @@
       <figure>
               <img src="images/overview_main_window.png" alt="">
               <figcaption>
-                The main window: tool toolbar across the top-middle, the
-        <strong>Project</strong> and <strong>Selection</strong> docks on the left, <strong>Properties</strong> and
+                The main window: the workflow toolbar at the top, the tool bar
+        down the left of the 3D view, the view bar top-right and the action bar
+        at the bottom; the <strong>Project</strong> and <strong>Selection</strong> docks on the left, <strong>Properties</strong> and
         <strong>Results</strong> on the right, and the 3D viewport in the center with the
         thickness color legend.
               </figcaption>
@@ -344,7 +345,7 @@
 
     <section id="interface">
       <h2><span class="num">2</span> Interface Tour</h2>
-      <p>The main window is built from a menu bar, two toolbars, a central 3D viewport, and four dockable panels:</p>
+      <p>The main window is built from a menu bar, the main toolbar, a central 3D viewport with three floating bars, and four dockable panels:</p>
       <table>
       <thead>
       <tr>
@@ -355,11 +356,19 @@
       <tbody>
       <tr>
       <td><strong>Main toolbar</strong></td>
-      <td>Open PLY, Undo/Redo, Calculate, Export PDF</td>
+      <td>The workflow in order: Open PLY → Calculate → Export PDF</td>
       </tr>
       <tr>
-      <td><strong>Tool toolbar</strong></td>
-      <td>The six interaction tools — Navigate, Select, Distance, Area, Note, Annotation — plus quick view-orientation buttons (Reset, Top, Bottom, Front, Back, Right, Left, Iso)</td>
+      <td><strong>Tool bar</strong> (left edge of the 3D view)</td>
+      <td>The six interaction tools — Navigate, Select, Distance, Area, Note, Annotation</td>
+      </tr>
+      <tr>
+      <td><strong>View bar</strong> (top-right of the 3D view)</td>
+      <td>Camera presets: Iso, Top, Front, the other sides under <strong>More</strong>, and Reset</td>
+      </tr>
+      <tr>
+      <td><strong>Action bar</strong> (bottom of the 3D view)</td>
+      <td>Undo/Redo and the selection actions: Select All, Invert, Clear, Extract Inside, Extract Outside</td>
       </tr>
       <tr>
       <td><strong>Project dock</strong></td>
@@ -367,11 +376,11 @@
       </tr>
       <tr>
       <td><strong>Selection dock</strong></td>
-      <td>Region-select shape, thickness filter, and segment extraction/crop actions</td>
+      <td>Region-select shape, thickness filter, and the current selection count</td>
       </tr>
       <tr>
       <td><strong>Properties dock</strong></td>
-      <td>Loaded file information, Target Min/Max thickness, default point size</td>
+      <td>Loaded file, editable project information for the report (Site, Job Name, Segment, Date &amp; Time), Target Min/Max thickness, default point size</td>
       </tr>
       <tr>
       <td><strong>Results dock</strong></td>
@@ -379,7 +388,7 @@
       </tr>
       </tbody>
       </table>
-      <p>Every dock can be dragged to a different edge of the window, floated as its own window, or hidden/shown from the <code>View</code> menu. If the layout ever gets into an awkward state, use <code>View → Reset Layout</code> to restore the default arrangement.</p>
+      <p>Every dock can be dragged to a different edge of the window, floated as its own window, or hidden/shown from the <code>View</code> menu. The three floating bars over the 3D view can be dragged by their dotted grip to any spot inside the view; their positions are remembered. If the layout ever gets into an awkward state, use <code>View → Reset Layout</code> to put the docks and the floating bars back in their default places immediately.</p>
     </section>
 
     <section id="open-file">
@@ -390,7 +399,7 @@
       <h3>Default target range</h3>
       <p>The initial <strong>Target Min/Max</strong> thickness is resolved automatically:</p>
       <ul>
-      <li>If a <code>job_info.json</code> file sits next to the PLY with a <code>parameters.target_thickness</code> and <code>parameters.tolerance</code>, the range is set to <em>target − tolerance</em> to <em>target + tolerance</em>.</li>
+      <li>If a <code>job_info.json</code> file sits next to the PLY with a <code>parameters.target_thickness</code> and <code>parameters.tolerance</code>, the range is set to <em>target − tolerance</em> to <em>target + tolerance</em>. Its <code>project</code> field, when present, is used as the report's <strong>Site</strong> (instead of the folder name).</li>
       <li>Otherwise it defaults to <strong>40–60 mm</strong>.</li>
       </ul>
       <p>You can always adjust Min/Max afterwards in the Properties dock — see <a href="#calculate">Calculation &amp; Targets</a>.</p>
@@ -440,12 +449,12 @@
     <section id="navigation">
       <h2><span class="num">5</span> 3D Navigation & Tools</h2>
       <h3>Camera controls</h3>
-      <p>Left-drag to orbit, right-drag or scroll to zoom, middle-drag to pan. The view-orientation buttons on the right side of the tool toolbar (<strong>Reset, Top, Bottom, Front, Back, Right, Left, Iso</strong>) snap the camera to standard viewpoints.</p>
+      <p>Left-drag to orbit, right-drag or scroll to zoom, middle-drag to pan. The view bar in the top-right corner of the 3D view (<strong>Iso, Top, Front</strong>, with <strong>Bottom, Back, Right, Left</strong> under <strong>More</strong>, and <strong>Reset</strong>) snaps the camera to standard viewpoints.</p>
       <h3>The six tools</h3>
       <figure style="max-width:60%;margin-left:auto;margin-right:auto;">
               <img src="images/navigation_tool_toolbar.png" alt="">
               <figcaption>
-                Tool toolbar: Navigate, Select, Distance, Area, Note, Annotation.
+                Tool bar: Navigate, Select, Distance, Area, Note, Annotation.
               </figcaption>
             </figure>
       <table>
@@ -509,12 +518,12 @@
       <h3>Filtering by thickness</h3>
       <p>The <em>Filter by Thickness</em> panel lets you type a thickness range and click <strong>Select by Thickness</strong> to automatically select every point whose value falls inside it — useful for isolating under- or over-sprayed areas without manually drawing a shape.</p>
       <h3>Extracting a segment</h3>
-      <p>Once you have a selection, two actions turn it into a new segment (layer):</p>
+      <p>Once you have a selection, two actions on the action bar at the bottom of the 3D view turn it into a new segment (layer):</p>
       <ul>
       <li><strong>Extract Inside</strong> — creates a new segment from the points <em>inside</em> the current selection.</li>
       <li><strong>Extract Outside</strong> — creates a new segment from the points <em>outside</em> the current selection (crop away what's selected).</li>
       </ul>
-      <p>The other Actions buttons — <strong>Select All</strong>, <strong>Invert</strong>, and <strong>Clear</strong> — operate on the current selection without creating a segment.</p>
+      <p>The other selection buttons on that bar — <strong>Select All</strong>, <strong>Invert</strong>, and <strong>Clear</strong> — operate on the current selection without creating a segment.</p>
       <p>A newly extracted segment is shown on its own (every other layer is temporarily hidden) and appears as a new top-level entry in the <a href="#project-tree">Project tree</a>. Notes, Annotations and measurements placed on a segment belong to it and will hide/show together with it.</p>
     </section>
 
@@ -625,11 +634,11 @@
       <tbody>
       <tr>
       <td>Surface Area (m²)</td>
-      <td>Total reconstructed surface area of the visible cloud</td>
+      <td>Total surface area of the visible cloud, from a triangle mesh rebuilt over its points (Ball Pivoting — parameters in <a href="#settings">Settings</a>)</td>
       </tr>
       <tr>
       <td>Target Coverage (m²)</td>
-      <td>Surface area of the region that reached the minimum target thickness</td>
+      <td>Part of that same mesh that reached the minimum target thickness: a triangle counts when at least 2 of its 3 corners are at or above Target Min</td>
       </tr>
       <tr>
       <td>Volume (m³)</td>
@@ -637,7 +646,7 @@
       </tr>
       <tr>
       <td>Mean / Min / Max Thickness (mm)</td>
-      <td>Statistics computed over points that reached the target thickness</td>
+      <td>Statistics computed over points that reached the target thickness (Target Min or more)</td>
       </tr>
       <tr>
       <td>Std Deviation</td>
@@ -649,31 +658,41 @@
       </tr>
       <tr>
       <td>Below / Within / Above Target</td>
-      <td>Point counts and percentages split by the Target Min/Max range</td>
+      <td>Point counts and percentages split by the Target Min/Max range (out-of-range points not included)</td>
+      </tr>
+      <tr>
+      <td>Out of Range</td>
+      <td>Points thicker than the max measurable thickness (default 300 mm), treated as noise</td>
       </tr>
       </tbody>
       </table>
-      <p>The three color classes correspond to the colors configured in <a href="#settings">Settings</a>:</p>
+      <p>The color classes correspond to the colors configured in <a href="#settings">Settings</a>:</p>
       <ul>
       <li><strong>Below Target Min</strong> (default: red) — insufficient shotcrete thickness.</li>
       <li><strong>Within Target Min–Max</strong> (default: green) — meets the design requirement.</li>
       <li><strong>Above Target Max</strong> (default: blue) — over-sprayed beyond the target.</li>
+      <li><strong>Above Max Measurable</strong> (default: light blue) — outside the PPS System's measurable range, treated as noise.</li>
       </ul>
       <div class="callout warn">
-      <strong>Note:</strong> thickness values with an absolute magnitude below 12 mm are treated as no measurable deviation, and values above 500 mm are treated as scan noise — both are excluded from the "reached target" statistics. The PPS System hardware's own valid measurement range is 0–300 mm, so the 500 mm cutoff is a deliberately generous software-side margin above that — it only catches genuine scan artifacts (e.g. reflections), not real thickness readings.
+      <strong>Note:</strong> thickness is taken as an absolute value, and values below 12 mm are treated as no measurable deviation (0 mm). Values above the <strong>max measurable thickness</strong> (default 300 mm, the PPS System hardware's valid measurement range; change it in <a href="#settings">Settings</a>) are treated as scan noise: they are left out of the thickness statistics, the target coverage, the volume and the distribution chart, but still count towards the total surface area so the surface has no holes. When there are such points, the report prints a warning under the distribution chart with their number and share — a high share usually means the pre-scan and post-scan are misaligned.
       </div>
     </section>
 
     <section id="export">
       <h2><span class="num">11</span> Exporting PDF Reports</h2>
-      <p>Once <strong>Calculate</strong> has run, click <strong>Export PDF…</strong> (<kbd>Ctrl</kbd>+<kbd>E</kbd>) on the toolbar and choose where to save. If there are no up-to-date results — never calculated, or the targets or visible clouds changed since — a <strong>Calculation required</strong> prompt appears: <strong>OK</strong> runs Calculate and then continues straight to saving the report, <strong>Cancel</strong> stops the export. The default filename is built from the parsed project name, job number, scan time and segment name (see <a href="#open-file">Opening a PLY File</a>).</p>
+      <p>Once <strong>Calculate</strong> has run, click <strong>Export PDF…</strong> (<kbd>Ctrl</kbd>+<kbd>E</kbd>) on the toolbar and choose where to save. If there are no up-to-date results — never calculated, or the targets or visible clouds changed since — a <strong>Calculation required</strong> prompt appears: <strong>OK</strong> runs Calculate and then continues straight to saving the report, <strong>Cancel</strong> stops the export. The default filename is built from the Site and Job Name (as shown in the Properties dock), scan time and segment name (see <a href="#open-file">Opening a PLY File</a>). If a PDF with the same name is still open in another program (e.g. a PDF viewer), a <strong>File is open</strong> warning appears: close the file and click <strong>Retry</strong>, or <strong>Cancel</strong> to stop the export without touching the file.</p>
       <p>The generated report includes:</p>
       <ul>
       <li>A snapshot of the current 3D view (including any visible Notes/Annotations and the color legend).</li>
       <li>The full Calculate results table and thickness distribution.</li>
-      <li>Project/job information parsed from the filename.</li>
+      <li>Project information: <strong>Site</strong>, <strong>Job Name</strong>, <strong>Segment</strong> (the scan number, e.g. <code>SCAN001</code> → 1) and <strong>Date &amp; Time</strong>, read from the filename.</li>
+      <li>The source PLY file path, printed at the bottom edge of the page.</li>
       <li>The set of segments that were visible at export time.</li>
       </ul>
+      <div class="callout">
+      <strong>Editing the project information:</strong> in the <em>File Information</em> group of the Properties dock, click a field (Site, Job Name, Segment, Date &amp; Time), type the new value and press <kbd>Enter</kbd>. Edited fields are shown in <strong>bold</strong> and printed on the report instead of the value read from the filename; clearing a field brings the filename value back, and <strong>Reset from file name</strong> discards all edits. Edits can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) and are saved in the project file. A field that could not be read from the filename (empty, <code>N/A</code> or <code>Unknown</code>) is highlighted in <strong>orange</strong>; exporting with such fields shows a <strong>Missing project information</strong> warning listing them — <strong>Yes</strong> exports anyway, <strong>Cancel</strong> stops so you can fill them in.
+      </div>
+
       <div class="callout">
       <strong>Automatically opening the report:</strong> go to <code>Settings &rarr; Preferences&hellip;</code>, section <em>PDF Export</em>, and toggle <strong>"Automatically open the report after exporting"</strong>. When enabled (the default), the PDF opens in your system's default PDF viewer immediately after export completes — no confirmation dialog is shown either way.
       </div>
@@ -687,7 +706,7 @@
       <h2><span class="num">12</span> Application Settings</h2>
       <div class="grid-2">
       <div>
-      <p>Open <code>Settings → Preferences…</code> to configure theme, point size, thickness classification colors, 3D view background, report title/logo, and PDF auto-open. These preferences are stored per-user and persist across sessions and across different point cloud files.</p>
+      <p>Open <code>Settings → Preferences…</code> to configure theme, point size, thickness classification colors, max measurable thickness, surface-area parameters, 3D view background, report title/logo, and PDF auto-open. These preferences are stored per-user and persist across sessions and across different point cloud files.</p>
       </div>
       <figure style="margin:0;">
               <img src="images/settings_dialog.png" alt="">
@@ -714,7 +733,15 @@
       </tr>
       <tr>
       <td>Thickness Classification Colors</td>
-      <td>The three colors used for Below / Within / Above target</td>
+      <td>The colors used for Below / Within / Above target, and for points above the max measurable thickness (noise)</td>
+      </tr>
+      <tr>
+      <td>Max measurable thickness</td>
+      <td>Thickness above this value (default 300 mm) is treated as noise and left out of the thickness figures and the distribution chart; the surface area still includes these points. Changing it requires running Calculate again</td>
+      </tr>
+      <tr>
+      <td>Surface Area (Ball Pivoting)</td>
+      <td>How the surface mesh behind Surface Area, Target Coverage, Volume and the Measure Area tool is built. Defaults: ball radii 0.10 / 0.15 m, down-sample voxel 0.05 m, outliers = fewer than 8 neighbours within 0.20 m, normals from 0.30 m / 30 neighbours, orientation over 50 neighbours. Smaller radii follow more detail but leave more holes and run slower. <strong>Restore defaults</strong> puts these values back. Changing them requires running Calculate again</td>
       </tr>
       <tr>
       <td>3D View Background</td>
@@ -776,6 +803,49 @@
       <tr>
       <td><kbd>G</kbd> / <kbd>6</kbd></td>
       <td>Annotation</td>
+      </tr>
+      </tbody>
+      </table>
+      <h3>Camera Views</h3>
+      <table>
+      <thead>
+      <tr>
+      <th>Shortcut</th>
+      <th>View</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td><kbd>I</kbd></td>
+      <td>Iso</td>
+      </tr>
+      <tr>
+      <td><kbd>T</kbd></td>
+      <td>Top</td>
+      </tr>
+      <tr>
+      <td><kbd>Shift</kbd>+<kbd>T</kbd></td>
+      <td>Bottom</td>
+      </tr>
+      <tr>
+      <td><kbd>F</kbd></td>
+      <td>Front</td>
+      </tr>
+      <tr>
+      <td><kbd>B</kbd></td>
+      <td>Back</td>
+      </tr>
+      <tr>
+      <td><kbd>R</kbd></td>
+      <td>Right</td>
+      </tr>
+      <tr>
+      <td><kbd>L</kbd></td>
+      <td>Left</td>
+      </tr>
+      <tr>
+      <td><kbd>Home</kbd></td>
+      <td>Reset view</td>
       </tr>
       </tbody>
       </table>

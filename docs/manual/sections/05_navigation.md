@@ -5,13 +5,13 @@ title: 3D Navigation & Tools
 ---
 ### Camera controls
 
-Left-drag to orbit, right-drag or scroll to zoom, middle-drag to pan. The view-orientation buttons on the right side of the tool toolbar (**Reset, Top, Bottom, Front, Back, Right, Left, Iso**) snap the camera to standard viewpoints.
+Left-drag to orbit, right-drag or scroll to zoom, middle-drag to pan. The view bar in the top-right corner of the 3D view (**Iso, Top, Front**, with **Bottom, Back, Right, Left** under **More**, and **Reset**) snaps the camera to standard viewpoints.
 
 ### The six tools
 
 ```figure
 image: navigation_tool_toolbar.png
-caption: Tool toolbar: Navigate, Select, Distance, Area, Note, Annotation.
+caption: Tool bar: Navigate, Select, Distance, Area, Note, Annotation.
 width: 60%
 ```
 

@@ -19,11 +19,11 @@ The *Filter by Thickness* panel lets you type a thickness range and click **Sele
 
 ### Extracting a segment
 
-Once you have a selection, two actions turn it into a new segment (layer):
+Once you have a selection, two actions on the action bar at the bottom of the 3D view turn it into a new segment (layer):
 
 - **Extract Inside** — creates a new segment from the points *inside* the current selection.
 - **Extract Outside** — creates a new segment from the points *outside* the current selection (crop away what's selected).
 
-The other Actions buttons — **Select All**, **Invert**, and **Clear** — operate on the current selection without creating a segment.
+The other selection buttons on that bar — **Select All**, **Invert**, and **Clear** — operate on the current selection without creating a segment.
 
 A newly extracted segment is shown on its own (every other layer is temporarily hidden) and appears as a new top-level entry in the [Project tree](#project-tree). Notes, Annotations and measurements placed on a segment belong to it and will hide/show together with it.

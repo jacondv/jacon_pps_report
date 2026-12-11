@@ -143,17 +143,21 @@ def _clamp_to_parent(parent_widget, pos: QPoint, size) -> QPoint:
 
 
 def open_inline_note_editor(
-    viewport_widget, screen_pos: Tuple[float, float], existing=None
+    viewport_widget,
+    screen_pos: Tuple[float, float],
+    existing=None,
+    default_style: Tuple[str, int] = ("#ffd166", 14),
 ) -> Optional[dict]:
     """Show the inline editor over `viewport_widget` at `screen_pos` (VTK
     convention: physical pixels, origin bottom-left — the same convention
-    Tool pointer events use), pre-filled from `existing` when editing.
+    Tool pointer events use), pre-filled from `existing` when editing, or
+    with `default_style` (color, font size) for a new note.
 
     Returns {text, color, font_size}, or None if cancelled / left empty.
     """
     text = existing.text if existing is not None else ""
-    color = existing.color if existing is not None else "#ffd166"
-    font_size = existing.font_size if existing is not None else 14
+    color = existing.color if existing is not None else default_style[0]
+    font_size = existing.font_size if existing is not None else default_style[1]
 
     dpr = viewport_widget.devicePixelRatioF()
     height = viewport_widget.height()

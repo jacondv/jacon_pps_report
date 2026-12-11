@@ -7,7 +7,7 @@ def reset_view(plotter) -> None:
 
 
 def view_top(plotter) -> None:
-    plotter.view_yx(-1)
+    plotter.view_yx(negative=True)
 
 
 def view_bottom(plotter) -> None:
@@ -16,7 +16,7 @@ def view_bottom(plotter) -> None:
 
 
 def view_front(plotter) -> None:
-    plotter.view_yz(-1)
+    plotter.view_yz(negative=True)
 
 
 def view_back(plotter) -> None:
@@ -28,7 +28,7 @@ def view_right(plotter) -> None:
 
 
 def view_left(plotter) -> None:
-    plotter.view_xz(-1)
+    plotter.view_xz(negative=True)
 
 
 def view_iso(plotter) -> None:

@@ -1,6 +1,8 @@
 """
 Properties dock: current file/project info, target thickness range, point
-size. All responsive per plan §6.2 — QFormLayout with WrapLongRows/
+size. The project info (Site, Job Name, Segment, Date & Time) is read from
+the file name and can be edited here; edits are printed on the report,
+saved in the project, undoable, and shown in bold. All responsive per plan §6.2 — QFormLayout with WrapLongRows/
 ExpandingFieldsGrow, ElidedLabel for the (potentially long) filename.
 """
 
@@ -11,14 +13,22 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QLabel,
+    QLineEdit,
+    QPushButton,
     QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from pps.core.filename_parser import REPORT_FIELDS
+from pps.scene.commands import SetReportInfoCommand
 from pps.ui.widgets.elided_label import ElidedLabel
 from pps.ui.widgets.spin_utils import select_all_on_focus
+
+
+# Orange highlight for a report field with no value (e.g. "N/A").
+_MISSING_STYLE = "QLineEdit { border: 2px solid #f59e0b; background: rgba(245, 158, 11, 0.18); }"
 
 
 class PropertiesDock(QDockWidget):
@@ -41,13 +51,18 @@ class PropertiesDock(QDockWidget):
         file_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         self.lbl_filename = ElidedLabel("No file loaded")
-        self.lbl_project = QLabel("-")
-        self.lbl_job = QLabel("-")
-        self.lbl_time = QLabel("-")
         file_form.addRow("File:", self.lbl_filename)
-        file_form.addRow("Project:", self.lbl_project)
-        file_form.addRow("Job:", self.lbl_job)
-        file_form.addRow("Time:", self.lbl_time)
+        self.info_edits = {}
+        for key, label in REPORT_FIELDS:
+            edit = QLineEdit()
+            edit.setToolTip("Printed on the report. Read from the file name; edit to override.")
+            edit.editingFinished.connect(lambda k=key: self._on_info_edited(k))
+            file_form.addRow(f"{label.replace('&', '&&')}:", edit)  # & = mnemonic in Qt labels
+            self.info_edits[key] = edit
+        self.btn_reset_info = QPushButton("Reset from file name")
+        self.btn_reset_info.setToolTip("Discard the edits and use the values read from the file name")
+        self.btn_reset_info.clicked.connect(self._on_reset_info)
+        file_form.addRow(self.btn_reset_info)
         layout.addWidget(file_group)
 
         settings_group = QGroupBox("Analysis Settings")
@@ -93,21 +108,52 @@ class PropertiesDock(QDockWidget):
 
         document.reset.connect(self._on_document_reset)
         document.targets_changed.connect(self._on_document_targets_changed)
+        document.report_info_changed.connect(self._refresh_info)
+        self._refresh_info()
 
     def _on_document_reset(self) -> None:
         info = self.document.project_info
-        if info is None:
-            self.lbl_filename.setText("No file loaded")
-            self.lbl_project.setText("-")
-            self.lbl_job.setText("-")
-            self.lbl_time.setText("-")
-        else:
-            self.lbl_filename.setText(info.original_filename)
-            self.lbl_project.setText(info.project_name)
-            self.lbl_job.setText(info.job_number)
-            self.lbl_time.setText(info.formatted_time)
+        self.lbl_filename.setText(info.original_filename if info else "No file loaded")
+        self._refresh_info()
 
         self._set_targets_silently(self.document.target_min, self.document.target_max)
+
+    # ------------------------------------------------------------------ project info
+    def _refresh_info(self) -> None:
+        info = self.document.project_info
+        for key, edit in self.info_edits.items():
+            edit.setEnabled(info is not None)
+            edit.setText(info.value(key) if info else "")
+            edit.setPlaceholderText(info.parsed_value(key) if info else "-")
+            font = edit.font()
+            font.setBold(bool(info and info.is_overridden(key)))
+            edit.setFont(font)
+            missing = bool(info and info.is_missing(key))
+            edit.setProperty("missing", missing)
+            edit.setStyleSheet(_MISSING_STYLE if missing else "")
+            edit.setToolTip(
+                ("Missing — not found in the file name. Please fill it in.\n" if missing else "")
+                + "Printed on the report. Read from the file name; edit to override."
+            )
+        self.btn_reset_info.setEnabled(bool(info and info.overrides))
+
+    def _on_info_edited(self, key: str) -> None:
+        info = self.document.project_info
+        if info is None:
+            return
+        text = self.info_edits[key].text().strip()
+        if text == info.value(key):
+            return
+        overrides = dict(info.overrides)
+        overrides[key] = text  # blank -> back to the file-name value
+        label = dict(REPORT_FIELDS)[key]
+        self.document.undo_stack.push(SetReportInfoCommand(self.document, overrides, f"Edit {label}"))
+
+    def _on_reset_info(self) -> None:
+        if self.document.project_info is not None and self.document.project_info.overrides:
+            self.document.undo_stack.push(
+                SetReportInfoCommand(self.document, {}, "Reset project info")
+            )
 
     def _on_document_targets_changed(self, target_min: float, target_max: float) -> None:
         self._set_targets_silently(target_min, target_max)

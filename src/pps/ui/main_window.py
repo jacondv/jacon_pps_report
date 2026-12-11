@@ -7,12 +7,13 @@ docks/tools/renderers each only see the slice they need (per plan §2.1).
 import logging
 import os
 import platform
+import re
 import subprocess
 import tempfile
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QToolBar
 
 
 from pps.app.settings import AppSettings
@@ -31,6 +32,7 @@ from pps.render.selection_renderer import SelectionRenderer
 from pps.render.viewport import Viewport
 from pps.scene.document import Document
 from pps.scene.project_io import load_project, save_project
+from pps.scene.styles import KIND_ANNOTATION, KIND_NOTE, style_kind
 from pps.tools.base import ToolContext
 from pps.tools.manager import ToolManager
 from pps.tools.measure_area import MeasureAreaTool
@@ -42,6 +44,7 @@ from pps.tools.region_select import RegionSelectTool
 from pps.ui.dialogs.about_dialog import show_about
 from pps.ui.dialogs.settings_dialog import SettingsDialog
 from pps.ui.dialogs.user_guide import open_user_guide, open_user_guide_pdf
+from pps.ui.widgets.floating_bar import ANCHOR_BOTTOM, ANCHOR_LEFT, ANCHOR_TOP_RIGHT, FloatingBar
 from pps.ui.widgets.inline_note_editor import open_inline_note_editor
 from pps.ui.widgets.spinner import Spinner
 from pps.ui.docks.project_dock import ProjectDock
@@ -55,10 +58,33 @@ from pps.ui.toolbars.view_toolbar import ViewToolbar
 
 logger = logging.getLogger(__name__)
 
+# Bump when the dock/toolbar layout changes, so a window state saved by an
+# older layout is not restored on top of the new one.
+_WINDOW_STATE_VERSION = 2
+
 _DISTANCE_FIELD_PRIORITY = ("distances", "distance", "thickness", "scalar_distances")
 
 RECENT_PROJECTS_KEY = "recent/projects"
 RECENT_PROJECTS_MAX = 10
+
+
+def _safe_file_name(name: str) -> str:
+    """Replace the characters Windows forbids in a file name."""
+    return re.sub(r'[<>:"/\\|?*]', "-", name)
+
+
+def file_is_locked(path: str) -> bool:
+    """True when `path` exists but can't be opened for writing — on Windows
+    that means another program (a PDF viewer) holds it open."""
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path, "r+b"):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return True
 
 
 class MainWindow(QMainWindow):
@@ -111,6 +137,9 @@ class MainWindow(QMainWindow):
         self._connect_document_signals()
         self.settings_store.changed.connect(self._on_display_settings_changed)
 
+        # The as-built dock/toolbar arrangement, captured before any saved
+        # state is applied, is what View > Reset Layout goes back to.
+        self._default_window_state = self.saveState(_WINDOW_STATE_VERSION)
         self._restore_window_state()
         logger.debug("MainWindow: __init__ complete")
 
@@ -126,6 +155,7 @@ class MainWindow(QMainWindow):
             move_object_preview=self._move_object_preview,
             set_highlighted=self._set_highlighted_object,
             finish_command=self._finish_tool_command,
+            default_style=self.settings_store.annotation_style,
         )
 
     def _finish_tool_command(self) -> None:
@@ -138,8 +168,12 @@ class MainWindow(QMainWindow):
     def _register_tools(self) -> None:
         self.region_select_tool = RegionSelectTool()
         self.measure_area_tool = MeasureAreaTool(area_requester=self._request_area_calculation)
-        self.note_tool = NoteTool(note_editor=self._open_note_editor)
-        self.annotation_tool = AnnotationTool(note_editor=self._open_note_editor)
+        self.note_tool = NoteTool(
+            note_editor=lambda existing, pos: self._open_note_editor(existing, pos, KIND_NOTE)
+        )
+        self.annotation_tool = AnnotationTool(
+            note_editor=lambda existing, pos: self._open_note_editor(existing, pos, KIND_ANNOTATION)
+        )
         self.navigate_tool = NavigateTool(
             note_editor=self._open_note_editor,
             object_menu=self._object_context_menu,
@@ -153,8 +187,22 @@ class MainWindow(QMainWindow):
         self.tool_manager.register(self.note_tool)
         self.tool_manager.register(self.annotation_tool)
 
-    def _open_note_editor(self, existing, screen_pos):
-        return open_inline_note_editor(self.viewport.interactor_widget, screen_pos, existing)
+    def _open_note_editor(self, existing, screen_pos, kind: str = KIND_NOTE):
+        """`kind` only matters for a new note: it picks the remembered style
+        the editor starts with (an existing note keeps its own)."""
+        return open_inline_note_editor(
+            self.viewport.interactor_widget,
+            screen_pos,
+            existing,
+            default_style=self.settings_store.annotation_style(kind),
+        )
+
+    def _remember_style(self, obj) -> None:
+        """Whatever style a note/annotation/measurement was just given
+        (created, edited from the 3D view or the Project tree) becomes the
+        starting style for the next new object of the same kind."""
+        if obj is not None:
+            self.settings_store.remember_annotation_style(style_kind(obj), obj.color, obj.font_size)
 
     def _open_measurement_style_editor(self, measurement):
         return open_measurement_style_editor(measurement, parent=self)
@@ -199,7 +247,7 @@ class MainWindow(QMainWindow):
         return None
 
     def _request_area_calculation(self, points, on_done) -> None:
-        worker = AreaMeasureWorker("", points, parent=self)
+        worker = AreaMeasureWorker("", points, self.settings_store.area_params, parent=self)
         self._area_workers.append(worker)
 
         def handle_ok(_measurement_id, area_m2):
@@ -238,19 +286,11 @@ class MainWindow(QMainWindow):
         main_toolbar.setObjectName("toolbar_main")
         main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
+        # Workflow: Open PLY -> Calculate -> Export PDF.
         self.action_open = QAction("Open PLY…", self)
         self.action_open.setShortcut(QKeySequence.StandardKey.Open)
         self.action_open.triggered.connect(self._on_open_file)
         main_toolbar.addAction(self.action_open)
-
-        main_toolbar.addSeparator()
-
-        self.action_undo = self.document.undo_stack.createUndoAction(self, "Undo")
-        self.action_undo.setShortcut(QKeySequence.StandardKey.Undo)
-        self.action_redo = self.document.undo_stack.createRedoAction(self, "Redo")
-        self.action_redo.setShortcut(QKeySequence.StandardKey.Redo)
-        main_toolbar.addAction(self.action_undo)
-        main_toolbar.addAction(self.action_redo)
 
         main_toolbar.addSeparator()
 
@@ -264,17 +304,90 @@ class MainWindow(QMainWindow):
         self.action_export_pdf = QAction("Export PDF…", self)
         self.action_export_pdf.setShortcut(QKeySequence("Ctrl+E"))
         self.action_export_pdf.triggered.connect(self._on_export_pdf)
+        main_toolbar.addSeparator()
         main_toolbar.addAction(self.action_export_pdf)
 
-        self.tool_toolbar = ToolToolbar(self.tool_manager, self)
-        self.addToolBar(self.tool_toolbar)
-        self.view_toolbar = ViewToolbar(self.viewport, self)
-        self.addToolBar(self.view_toolbar)
+        self.action_undo = self.document.undo_stack.createUndoAction(self, "Undo")
+        self.action_undo.setShortcut(QKeySequence.StandardKey.Undo)
+        self.action_redo = self.document.undo_stack.createRedoAction(self, "Redo")
+        self.action_redo.setShortcut(QKeySequence.StandardKey.Redo)
+        # The undo stack renames these after every command ("Undo Add
+        # segment 'Segment_1'"): keep the button label short and fixed so
+        # the action bar doesn't grow, and put the full text in the tooltip.
+        self.action_undo.setIconText("Undo")
+        self.action_redo.setIconText("Redo")
+        self.document.undo_stack.undoTextChanged.connect(self._update_undo_tooltips)
+        self.document.undo_stack.redoTextChanged.connect(self._update_undo_tooltips)
+        self._update_undo_tooltips()
 
         self.action_select_all = QAction("Select All", self)
         self.action_select_all.setShortcut(QKeySequence.StandardKey.SelectAll)
         self.action_select_all.triggered.connect(self._on_select_all)
-        self.addAction(self.action_select_all)  # keyboard-only, no toolbar/menu slot needed
+
+        self._build_floating_bars()
+
+    def _update_undo_tooltips(self, *_args) -> None:
+        self.action_undo.setToolTip(self.action_undo.text())
+        self.action_redo.setToolTip(self.action_redo.text())
+
+    def _build_floating_bars(self) -> None:
+        """Toolbars floating over the 3D view: tools down the left edge,
+        camera views in the top-right corner, undo/redo and the selection
+        actions along the bottom."""
+        overlay_parent = self.viewport.interactor_widget
+
+        self.tool_toolbar = ToolToolbar(self.tool_manager, self)
+        self.tools_bar = FloatingBar(overlay_parent, self.tool_toolbar, ANCHOR_LEFT)
+
+        self.view_toolbar = ViewToolbar(self.viewport, self)
+        self.views_bar = FloatingBar(overlay_parent, self.view_toolbar, ANCHOR_TOP_RIGHT)
+        # Views only reachable from the "More" menu still need live shortcuts.
+        self.addActions(self.view_toolbar.more_menu.actions())
+
+        self.action_toolbar = QToolBar("Actions", self)
+        self.action_toolbar.setObjectName("toolbar_actions")
+        self.action_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.action_toolbar.setIconSize(QSize(18, 18))
+        self.action_toolbar.addAction(self.action_undo)
+        self.action_toolbar.addAction(self.action_redo)
+        self.action_toolbar.addSeparator()
+        self.action_toolbar.addAction(self.action_select_all)
+        dock = self.selection_dock
+        self.action_toolbar.addAction(dock.action_invert)
+        self.action_toolbar.addAction(dock.action_clear)
+        self.action_toolbar.addSeparator()
+        self.action_toolbar.addAction(dock.action_extract_inside)
+        self.action_toolbar.addAction(dock.action_extract_outside)
+        self.actions_bar = FloatingBar(overlay_parent, self.action_toolbar, ANCHOR_BOTTOM)
+
+        self._floating_bars = {
+            "tools": self.tools_bar,
+            "views": self.views_bar,
+            "actions": self.actions_bar,
+        }
+        for key, bar in self._floating_bars.items():
+            saved = self.settings.value(f"floating_bars/{key}")
+            if saved is None:
+                pass
+            elif isinstance(saved, (list, tuple)) and len(saved) == 2:
+                try:
+                    bar.set_position_fraction((float(saved[0]), float(saved[1])))
+                except (TypeError, ValueError):
+                    self._discard_floating_bar_position(key, saved)
+            else:
+                self._discard_floating_bar_position(key, saved)
+            bar.moved.connect(lambda k=key, b=bar: self._save_floating_bar(k, b))
+
+    def _discard_floating_bar_position(self, key: str, saved) -> None:
+        logger.warning("Ignoring invalid saved position for floating bar %r: %r", key, saved)
+        self.settings.remove(f"floating_bars/{key}")
+
+    def _save_floating_bar(self, key: str, bar: FloatingBar) -> None:
+        frac = bar.position_fraction()
+        if frac is None:
+            self.settings.remove(f"floating_bars/{key}")
+        else:
+            self.settings.setValue(f"floating_bars/{key}", [frac[0], frac[1]])
 
     def _build_menus(self) -> None:
         menu_bar = self.menuBar()
@@ -385,12 +498,7 @@ class MainWindow(QMainWindow):
         self.tool_manager.on_document_reset()
         has_cloud = self.document.layer_manager.original is not None
         self.tool_toolbar.set_cloud_loaded(has_cloud)
-        self.color_legend.update(
-            hex_to_rgb(self.settings_store.color_below),
-            hex_to_rgb(self.settings_store.color_within),
-            hex_to_rgb(self.settings_store.color_above),
-            self.document.target_min, self.document.target_max,
-        )
+        self._update_color_legend(self.document.target_min, self.document.target_max)
         self.color_legend.set_visible(has_cloud)
         self._calc_result = None
         self._thickness_dist = None
@@ -429,19 +537,22 @@ class MainWindow(QMainWindow):
         self._discard_stale_calculation()
         for layer in self.document.layer_manager.layers:
             self.layer_renderer.sync(layer, target_min, target_max, self._point_size)
-        self.color_legend.update(
-            hex_to_rgb(self.settings_store.color_below),
-            hex_to_rgb(self.settings_store.color_within),
-            hex_to_rgb(self.settings_store.color_above),
-            target_min, target_max,
-        )
+        self._update_color_legend(target_min, target_max)
         self.viewport.render()
 
     def _calc_inputs(self) -> tuple:
-        """What a calculation result depends on: the targets and which
-        clouds (layers) are visible — Calculate uses the visible ones."""
+        """What a calculation result depends on: the targets, the maximum
+        measurable thickness, the surface-area settings, and which clouds
+        (layers) are visible —
+        Calculate uses the visible ones."""
         visible_ids = tuple(layer.id for layer in self.document.layer_manager.visible_layers())
-        return (self.document.target_min, self.document.target_max, visible_ids)
+        return (
+            self.document.target_min,
+            self.document.target_max,
+            self.settings_store.max_measurable_mm,
+            self.settings_store.area_params,
+            visible_ids,
+        )
 
     def _discard_stale_calculation(self) -> None:
         """Drop the shown results once their inputs changed, so numbers that
@@ -454,7 +565,7 @@ class MainWindow(QMainWindow):
         self._calc_result_inputs = None
         self.results_dock.clear_result()
         self.statusBar().showMessage(
-            "Target thickness or visible clouds changed — run Calculate again", 8000
+            "Target thickness, max measurable thickness or visible clouds changed — run Calculate again", 8000
         )
 
     def _on_point_size_changed(self, size: int) -> None:
@@ -476,6 +587,7 @@ class MainWindow(QMainWindow):
 
     def _on_note_upserted(self, note_id: str) -> None:
         note = self.document._find_note(note_id)
+        self._remember_style(note)
         if note is not None:
             layer = self.document.layer_manager.get_by_id(note.layer_id)
             self.note_renderer.sync_one(note, layer_visible=layer.visible if layer is not None else True)
@@ -487,6 +599,7 @@ class MainWindow(QMainWindow):
 
     def _on_measurement_upserted(self, measurement_id: str) -> None:
         measurement = self.document._find_measurement(measurement_id)
+        self._remember_style(measurement)
         if measurement is not None:
             layer = self.document.layer_manager.get_by_id(measurement.layer_id)
             self.measurement_renderer.sync_one(
@@ -707,6 +820,18 @@ class MainWindow(QMainWindow):
             hex_to_rgb(self.settings_store.color_below),
             hex_to_rgb(self.settings_store.color_within),
             hex_to_rgb(self.settings_store.color_above),
+            hex_to_rgb(self.settings_store.color_out_of_range),
+        )
+        self.layer_renderer.set_max_measurable(self.settings_store.max_measurable_mm)
+
+    def _update_color_legend(self, target_min: float, target_max: float) -> None:
+        self.color_legend.update(
+            hex_to_rgb(self.settings_store.color_below),
+            hex_to_rgb(self.settings_store.color_within),
+            hex_to_rgb(self.settings_store.color_above),
+            target_min, target_max,
+            color_out_of_range=hex_to_rgb(self.settings_store.color_out_of_range),
+            max_measurable_mm=self.settings_store.max_measurable_mm,
         )
 
     def _on_display_settings_changed(self) -> None:
@@ -722,13 +847,9 @@ class MainWindow(QMainWindow):
                 self.document.mark_dirty()  # point size is saved in the project
         for layer in self.document.layer_manager.layers:
             self.layer_renderer.sync(layer, self.document.target_min, self.document.target_max, self._point_size)
-        self.color_legend.update(
-            hex_to_rgb(self.settings_store.color_below),
-            hex_to_rgb(self.settings_store.color_within),
-            hex_to_rgb(self.settings_store.color_above),
-            self.document.target_min, self.document.target_max,
-        )
+        self._update_color_legend(self.document.target_min, self.document.target_max)
         self.properties_dock.set_point_size_silently(self._point_size)
+        self._discard_stale_calculation()  # max measurable thickness may have changed
         self._apply_icon_colors()
         self.viewport.render()
 
@@ -745,6 +866,7 @@ class MainWindow(QMainWindow):
             (self.action_open, "open"),
             (self.action_undo, "undo"),
             (self.action_redo, "redo"),
+            (self.action_select_all, "select_all"),
             (self.action_calculate, "calculate"),
             (self.action_export_pdf, "export_pdf"),
             (self.action_save_project, "save"),
@@ -776,7 +898,13 @@ class MainWindow(QMainWindow):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
 
         self._calc_worker = CalculationWorker(
-            points, distances, self.document.target_min, self.document.target_max, parent=self
+            points,
+            distances,
+            self.document.target_min,
+            self.document.target_max,
+            self.settings_store.max_measurable_mm,
+            self.settings_store.area_params,
+            parent=self,
         )
         self._calc_worker_inputs = self._calc_inputs()
         self._calc_worker.finished_ok.connect(self._on_calc_done)
@@ -807,7 +935,8 @@ class MainWindow(QMainWindow):
         if self._export_after_calc:
             self._export_after_calc = False
             # Let the results dock repaint before the save dialog opens.
-            QTimer.singleShot(0, self._on_export_pdf)
+            # Missing project info was already confirmed before calculating.
+            QTimer.singleShot(0, lambda: self._on_export_pdf(missing_info_confirmed=True))
 
     def _on_calc_failed(self, message: str) -> None:
         self._export_after_calc = False
@@ -820,11 +949,28 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------------ Export PDF
-    def _on_export_pdf(self) -> None:
+    def _on_export_pdf(self, *_args, missing_info_confirmed: bool = False) -> None:
         info = self.document.project_info
         if info is None:
             QMessageBox.warning(self, "Warning", "Please load a PLY file first!")
             return
+        missing = info.missing_fields()
+        # Asked before Calculate, so nobody waits for a calculation to find out.
+        if missing and not missing_info_confirmed:
+            answer = QMessageBox.warning(
+                self,
+                "Missing project information",
+                "These fields are empty on the report:\n\n  • " + "\n  • ".join(missing)
+                + "\n\nFill them in under File Information in the Properties panel "
+                "(highlighted in orange), or export anyway?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.properties_dock.show()
+                self.properties_dock.raise_()
+                return
+
         if self._calc_worker is not None and self._calc_worker.isRunning():
             self._export_after_calc = True
             self.statusBar().showMessage("Calculating… the report export will start when it finishes")
@@ -850,13 +996,16 @@ class MainWindow(QMainWindow):
             f"_{layer.name}" for layer in visible_layers
             if layer.name and info.job_number not in layer.name
         )
-        default_name = (
-            f"{info.project_name}_{info.job_number}_{info.scan_time}_"
+        # Site / Job Name as shown on the report (the user may have edited them).
+        default_name = _safe_file_name(
+            f"{info.value('site')}_{info.value('job_name')}_{info.scan_time}_"
             f"{info.segment_name}{segment_str}.pdf"
         )
 
         filepath, _ = QFileDialog.getSaveFileName(self, "Save PDF Report", default_name, "PDF Files (*.pdf)")
         if not filepath:
+            return
+        if not self._wait_until_writable(filepath):
             return
 
         screenshot_fd, screenshot_path = tempfile.mkstemp(suffix=".png", prefix="pps_report_screenshot_")
@@ -903,6 +1052,25 @@ class MainWindow(QMainWindow):
             except OSError:
                 pass
 
+    def _wait_until_writable(self, filepath: str) -> bool:
+        """If `filepath` is open in another program (typically the previous
+        report still open in a PDF viewer), ask the user to close it and
+        retry; False if they cancel (the file is then left untouched)."""
+        while file_is_locked(filepath):
+            answer = QMessageBox.warning(
+                self,
+                "File is open",
+                f"The file is open in another program and cannot be overwritten:\n\n{filepath}\n\n"
+                "Close it (e.g. the PDF viewer), then click Retry.\n"
+                "Cancel stops the export.",
+                QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Retry,
+            )
+            if answer != QMessageBox.StandardButton.Retry:
+                self.statusBar().showMessage("Export cancelled — the PDF file is open in another program", 8000)
+                return False
+        return True
+
     # ------------------------------------------------------------------ window state
     def _restore_window_state(self) -> None:
         geometry = self.settings.value("window/geometry")
@@ -910,18 +1078,26 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
         state = self.settings.value("window/state")
         if state is not None:
-            self.restoreState(state)
+            # A state saved by an older layout (different version) is
+            # ignored, so the new default layout applies once.
+            self.restoreState(state, _WINDOW_STATE_VERSION)
 
     def _reset_layout(self) -> None:
-        self.settings.remove("window/geometry")
-        self.settings.remove("window/state")
-        QMessageBox.information(self, "Reset Layout", "Restart the application to apply the reset layout.")
+        """Put the docks, toolbars and floating bars back where they start
+        out, right away. (Only removing the saved state did nothing: closing
+        the app saved the current layout again before the next start.)"""
+        self.restoreState(self._default_window_state, _WINDOW_STATE_VERSION)
+        self.settings.setValue("window/state", self._default_window_state)
+        self.settings.remove("floating_bars")
+        for bar in self._floating_bars.values():
+            bar.reset_position()
+        self.statusBar().showMessage("Layout reset", 4000)
 
     def closeEvent(self, event) -> None:
         if not self._confirm_discard_unsaved():
             event.ignore()
             return
         self.settings.setValue("window/geometry", self.saveGeometry())
-        self.settings.setValue("window/state", self.saveState())
+        self.settings.setValue("window/state", self.saveState(_WINDOW_STATE_VERSION))
         self.viewport.close()
         event.accept()

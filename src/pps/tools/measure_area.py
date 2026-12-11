@@ -22,6 +22,7 @@ from pps.core.surface_region import nearest_point, points_inside_outline
 from pps.render.picking import drape_on_surface, resample_closed_polyline
 from pps.scene.commands import AddMeasurementCommand
 from pps.scene.measurements import AreaMeasurement
+from pps.scene.styles import KIND_AREA
 from pps.tools.region_select import Point2D, RegionMode, RegionSelectTool
 
 AreaRequester = Callable[[np.ndarray, Callable[[float], None]], None]
@@ -82,12 +83,15 @@ class MeasureAreaTool(RegionSelectTool):
             return
 
         enclosed = np.concatenate(points_parts)
+        color, font_size = self.ctx.default_style(KIND_AREA)
         measurement = AreaMeasurement(
             outline=outline,
             sources=sources,
             centroid=nearest_point(enclosed, enclosed.mean(axis=0)),
             area_m2=None,
             layer_id=sources[0].layer_id,
+            color=color,
+            font_size=font_size,
         )
         self.ctx.undo_stack.push(AddMeasurementCommand(document, measurement))
         self.ctx.set_status("Calculating area…")
