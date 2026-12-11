@@ -4,8 +4,9 @@ the max measurable thickness are noise — masked out of the thickness
 figures and the distribution, but still used for the total surface area,
 colored separately in 3D, and reported as a warning under the report chart.
 
-BPA is replaced by a stub that returns the number of points it was given,
-so the area figures show exactly which points went into each mesh.
+BPA is replaced by a stub mesh with one unit-area triangle per point (all
+three corners on that point), so total area = number of points and reached
+area = number of reached points.
 """
 
 import numpy as np
@@ -25,7 +26,12 @@ from pps.report.core.html_pdf_generator import HTMLPDFGenerator
 
 @pytest.fixture
 def count_points_area(monkeypatch):
-    monkeypatch.setattr(calculator, "bpa_surface_area", lambda pcd, radii: float(len(pcd.points)))
+    def one_triangle_per_point(points, params):
+        n = len(points)
+        return np.asarray(points, dtype=float), np.repeat(np.arange(n), 3).reshape(n, 3)
+
+    monkeypatch.setattr(calculator, "bpa_mesh", one_triangle_per_point)
+    monkeypatch.setattr(calculator, "triangle_areas", lambda v, t: np.ones(len(t)))
 
 
 def test_clean_distances_zeroes_below_12_and_takes_abs():
@@ -42,7 +48,7 @@ def test_in_range_mask_keeps_the_limit_itself():
 def test_out_of_range_points_are_excluded_from_thickness_but_not_from_area(count_points_area):
     # 200 points within target (50 mm), 100 noise points (450 mm), 50 no-damage points.
     distances = np.concatenate([np.full(200, 50.0), np.full(100, -450.0), np.full(50, 5.0)])
-    points = np.random.default_rng(0).random((len(distances), 3))
+    points = np.arange(len(distances) * 3, dtype=float).reshape(-1, 3)
 
     calc = calculate_area_and_volume(points, distances.copy(), target_min=40, max_measurable_mm=300)
 
@@ -58,7 +64,7 @@ def test_out_of_range_points_are_excluded_from_thickness_but_not_from_area(count
 
 def test_max_measurable_is_configurable(count_points_area):
     distances = np.concatenate([np.full(200, 50.0), np.full(100, 450.0)])
-    points = np.zeros((len(distances), 3))
+    points = np.arange(len(distances) * 3, dtype=float).reshape(-1, 3)
 
     calc = calculate_area_and_volume(points, distances, target_min=40, max_measurable_mm=500)
 
@@ -67,10 +73,43 @@ def test_max_measurable_is_configurable(count_points_area):
     assert calc.max_measurable_mm == 500
 
 
+def test_target_min_itself_counts_as_reached(count_points_area):
+    distances = np.array([39.9, 40.0, 40.1, 300.0, 300.1])
+    points = np.arange(15, dtype=float).reshape(-1, 3)
+
+    calc = calculate_area_and_volume(points, distances, target_min=40, max_measurable_mm=300)
+
+    assert calc.area_reached_target_m2 == 3  # 40.0, 40.1 and 300.0
+    assert calc.min_thickness_mm == 40.0
+
+
+def test_reached_triangle_needs_two_of_three_reached_vertices(monkeypatch):
+    # Four points; points 0 and 1 reached. Triangles (areas 1, 10, 100):
+    # (0,1,2) -> 2 reached -> counts; (1,2,3) -> 1 reached -> not; (0,1,1) -> counts.
+    points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], dtype=float)
+    distances = np.array([50.0, 50.0, 5.0, 5.0])
+    triangles = np.array([[0, 1, 2], [1, 2, 3], [0, 1, 1]])
+    # Mesh vertices are slightly shifted copies: mapped back by nearest point.
+    monkeypatch.setattr(calculator, "bpa_mesh", lambda pts, params: (points + 0.01, triangles))
+    monkeypatch.setattr(calculator, "triangle_areas", lambda v, t: np.array([1.0, 10.0, 100.0]))
+
+    calc = calculate_area_and_volume(points, distances, target_min=40)
+
+    assert calc.surface_area_m2 == 111
+    assert calc.area_reached_target_m2 == 101
+
+
+def test_triangle_areas():
+    from pps.core.surface_area import triangle_areas
+
+    v = np.array([[0, 0, 0], [2, 0, 0], [0, 3, 0]], dtype=float)
+    np.testing.assert_allclose(triangle_areas(v, np.array([[0, 1, 2]])), [3.0])
+
+
 def test_calculation_does_not_modify_distances(count_points_area):
     distances = np.array([5.0, -50.0, 450.0] * 50)
     before = distances.copy()
-    calculate_area_and_volume(np.zeros((len(distances), 3)), distances, target_min=40)
+    calculate_area_and_volume(np.arange(len(distances) * 3, dtype=float).reshape(-1, 3), distances, target_min=40)
     np.testing.assert_array_equal(distances, before)
 
 

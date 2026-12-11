@@ -26,14 +26,14 @@
       "target_min": 40.0,
       "target_max": 60.0,
       "calculation_result": {
-        "surface_area_m2": 99.7482023350141,
-        "volume_m3": 1.94274189142103,
-        "mean_thickness_mm": 170.19001520121608,
-        "min_thickness_mm": 41.0,
+        "surface_area_m2": 99.43906314572087,
+        "volume_m3": 2.0830278653644827,
+        "mean_thickness_mm": 169.68162256933377,
+        "min_thickness_mm": 40.0,
         "max_thickness_mm": 300.0,
-        "std_thickness_mm": 70.38194219069754,
+        "std_thickness_mm": 70.7121140031654,
         "num_points": 202339,
-        "area_reached_target_m2": 11.415134366867065,
+        "area_reached_target_m2": 12.27609586602895,
         "out_of_range_count": 6457,
         "max_measurable_mm": 300.0
       },
@@ -166,42 +166,36 @@
           "170 mm"
         ],
         [
-          "Date",
-          "03-Feb-2026",
+          "Segment",
+          "N/A",
           "Shotcrete Volume",
-          "1.9 m³"
+          "2.1 m³"
         ],
         [
-          "Time",
-          "09:36:52",
+          "Date & Time",
+          "03-Feb-2026 09:36:52",
           "Area Completed/Total",
-          "11.4 / 99.7 m² (11%)"
-        ],
-        [
-          "Source File",
-          "2_thickness_01#20260203_093652#cloud_compared_07.ply",
-          "",
-          ""
+          "12.3 / 99.4 m² (12%)"
         ]
       ],
       "result_main_rows": [
         {
           "label": "Surface Area",
-          "value": "99.7482 m²"
+          "value": "99.4391 m²"
         },
         {
           "label": "Volume",
-          "value": "1.942742 m³"
+          "value": "2.083028 m³"
         }
       ],
       "result_stats_rows": [
         {
           "label": "Mean Thickness",
-          "value": "170.19 mm"
+          "value": "169.68 mm"
         },
         {
           "label": "Min Thickness",
-          "value": "41.00 mm"
+          "value": "40.00 mm"
         },
         {
           "label": "Max Thickness",
@@ -209,7 +203,7 @@
         },
         {
           "label": "Std Deviation",
-          "value": "70.38 mm"
+          "value": "70.71 mm"
         },
         {
           "label": "Total Points",
@@ -239,14 +233,14 @@
       "target_min": 50.0,
       "target_max": 150.0,
       "calculation_result": {
-        "surface_area_m2": 99.7482023350141,
-        "volume_m3": 1.9369991735463694,
-        "mean_thickness_mm": 174.63402104565415,
-        "min_thickness_mm": 51.0,
+        "surface_area_m2": 99.43906314572087,
+        "volume_m3": 2.0354887820420218,
+        "mean_thickness_mm": 174.21205615194054,
+        "min_thickness_mm": 50.0,
         "max_thickness_mm": 300.0,
-        "std_thickness_mm": 67.49638195374887,
+        "std_thickness_mm": 67.76983527398995,
         "num_points": 202339,
-        "area_reached_target_m2": 11.091763002124221,
+        "area_reached_target_m2": 11.683971976467305,
         "out_of_range_count": 6457,
         "max_measurable_mm": 300.0
       },
@@ -376,45 +370,39 @@
           "Job Name",
           "sample",
           "Average Thickness",
-          "175 mm"
+          "174 mm"
         ],
         [
-          "Date",
-          "03-Feb-2026",
+          "Segment",
+          "N/A",
           "Shotcrete Volume",
-          "1.9 m³"
+          "2.0 m³"
         ],
         [
-          "Time",
-          "09:36:52",
+          "Date & Time",
+          "03-Feb-2026 09:36:52",
           "Area Completed/Total",
-          "11.1 / 99.7 m² (11%)"
-        ],
-        [
-          "Source File",
-          "2_thickness_01#20260203_093652#cloud_compared_07.ply",
-          "",
-          ""
+          "11.7 / 99.4 m² (12%)"
         ]
       ],
       "result_main_rows": [
         {
           "label": "Surface Area",
-          "value": "99.7482 m²"
+          "value": "99.4391 m²"
         },
         {
           "label": "Volume",
-          "value": "1.936999 m³"
+          "value": "2.035489 m³"
         }
       ],
       "result_stats_rows": [
         {
           "label": "Mean Thickness",
-          "value": "174.63 mm"
+          "value": "174.21 mm"
         },
         {
           "label": "Min Thickness",
-          "value": "51.00 mm"
+          "value": "50.00 mm"
         },
         {
           "label": "Max Thickness",
@@ -422,7 +410,7 @@
         },
         {
           "label": "Std Deviation",
-          "value": "67.50 mm"
+          "value": "67.77 mm"
         },
         {
           "label": "Total Points",

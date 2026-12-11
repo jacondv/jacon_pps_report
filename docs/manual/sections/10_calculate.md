@@ -26,10 +26,10 @@ style: flush
 
 | Field | Meaning |
 | --- | --- |
-| Surface Area (m²) | Total reconstructed surface area of the visible cloud |
-| Target Coverage (m²) | Surface area of the region that reached the minimum target thickness |
+| Surface Area (m²) | Total surface area of the visible cloud, from a triangle mesh rebuilt over its points (Ball Pivoting — parameters in [Settings](#settings)) |
+| Target Coverage (m²) | Part of that same mesh that reached the minimum target thickness: a triangle counts when at least 2 of its 3 corners are at or above Target Min |
 | Volume (m³) | Target-coverage area × mean thickness of that region |
-| Mean / Min / Max Thickness (mm) | Statistics computed over points that reached the target thickness |
+| Mean / Min / Max Thickness (mm) | Statistics computed over points that reached the target thickness (Target Min or more) |
 | Std Deviation | Standard deviation of thickness over the same set of points |
 | Number of Points | Total point count in the visible cloud |
 | Below / Within / Above Target | Point counts and percentages split by the Target Min/Max range (out-of-range points not included) |

@@ -1,6 +1,7 @@
 """
 Settings dialog: app-wide preferences (theme, thickness classification
-colors, default point size, maximum measurable thickness). Backed by AppSettings
+colors, default point size, maximum measurable thickness, surface-area
+(BPA) parameters). Backed by AppSettings
 (QSettings) — separate from any one Document/.ppsproj, and separate from
 the per-session "Point size" live slider in Properties dock (Settings holds
 the persisted *default* used the next time a layer is (re)colored).
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from pps.app.settings import AppSettings, DEFAULT_REPORT_TITLE, THEME_DARK, THEME_LIGHT
+from pps.core.surface_area import DEFAULT_AREA_PARAMS, AreaParams
 from pps.ui.widgets.spin_utils import select_all_on_focus
 
 _SWATCH_SIZE = 28
@@ -79,6 +81,12 @@ class SettingsDialog(QDialog):
         self.settings = settings
 
         layout = QVBoxLayout(self)
+        columns = QHBoxLayout()
+        left = QVBoxLayout()   # look & report
+        right = QVBoxLayout()  # calculation
+        columns.addLayout(left)
+        columns.addLayout(right)
+        layout.addLayout(columns)
 
         appearance_group = QGroupBox("Appearance")
         appearance_form = QFormLayout(appearance_group)
@@ -96,7 +104,7 @@ class SettingsDialog(QDialog):
         select_all_on_focus(self.point_size_spin)
         appearance_form.addRow("Point size:", self.point_size_spin)
 
-        layout.addWidget(appearance_group)
+        left.addWidget(appearance_group)
 
         colors_group = QGroupBox("Thickness Classification Colors")
         colors_form = QFormLayout(colors_group)
@@ -112,7 +120,7 @@ class SettingsDialog(QDialog):
         colors_form.addRow("> Target Max:", self.swatch_above)
         colors_form.addRow("> Max Measurable (noise):", self.swatch_out_of_range)
 
-        layout.addWidget(colors_group)
+        left.addWidget(colors_group)
 
         analysis_group = QGroupBox("Thickness Analysis")
         analysis_form = QFormLayout(analysis_group)
@@ -134,7 +142,8 @@ class SettingsDialog(QDialog):
         select_all_on_focus(self.max_measurable_spin)
         analysis_form.addRow("Max measurable thickness:", self.max_measurable_spin)
 
-        layout.addWidget(analysis_group)
+        right.addWidget(analysis_group)
+        right.addWidget(self._build_area_group(settings.area_params))
 
         view3d_group = QGroupBox("3D View")
         view3d_form = QFormLayout(view3d_group)
@@ -145,7 +154,7 @@ class SettingsDialog(QDialog):
         self.swatch_background = _ColorSwatchButton(settings.background_color)
         view3d_form.addRow("Background:", self.swatch_background)
 
-        layout.addWidget(view3d_group)
+        left.addWidget(view3d_group)
 
         report_group = QGroupBox("Report")
         report_form = QFormLayout(report_group)
@@ -167,7 +176,7 @@ class SettingsDialog(QDialog):
         logo_row.addWidget(clear_logo_btn)
         report_form.addRow("Report logo:", logo_row)
 
-        layout.addWidget(report_group)
+        left.addWidget(report_group)
 
         export_group = QGroupBox("PDF Export")
         export_form = QFormLayout(export_group)
@@ -176,7 +185,10 @@ class SettingsDialog(QDialog):
         self.auto_open_pdf_check.setChecked(settings.auto_open_pdf_after_export)
         export_form.addRow(self.auto_open_pdf_check)
 
-        layout.addWidget(export_group)
+        left.addWidget(export_group)
+
+        left.addStretch(1)
+        right.addStretch(1)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -184,6 +196,61 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    # (field, label, minimum, maximum, step, decimals, suffix, tooltip)
+    _AREA_FIELDS = (
+        ("radius_min_m", "Ball radius (small):", 0.005, 2.0, 0.01, 3, " m",
+         "Smaller BPA ball radius. Smaller = more detail, more holes."),
+        ("radius_max_m", "Ball radius (large):", 0.005, 2.0, 0.01, 3, " m",
+         "Larger BPA ball radius, bridges gaps the small ball can't."),
+        ("voxel_size_m", "Down-sample voxel:", 0.0, 1.0, 0.01, 3, " m",
+         "Points are thinned to one per voxel first (0 = off). Usually small radius / 2."),
+        ("outlier_nb_points", "Outlier min neighbours:", 0, 100, 1, 0, "",
+         "A point with fewer neighbours than this within the outlier radius is dropped (0 = off)."),
+        ("outlier_radius_m", "Outlier radius:", 0.005, 5.0, 0.01, 3, " m",
+         "Neighbourhood radius for outlier removal. Usually 2 x small radius."),
+        ("normal_radius_m", "Normal radius:", 0.005, 5.0, 0.01, 3, " m",
+         "Neighbourhood radius for estimating normals. Usually 2 x large radius."),
+        ("normal_max_nn", "Normal max neighbours:", 3, 500, 1, 0, "",
+         "At most this many neighbours are used per normal."),
+        ("orient_k", "Orientation neighbours (k):", 3, 500, 1, 0, "",
+         "Neighbours used to orient the normals consistently."),
+    )
+
+    def _build_area_group(self, params: AreaParams) -> QGroupBox:
+        group = QGroupBox("Surface Area (Ball Pivoting)")
+        form = QFormLayout(group)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.area_spins = {}
+        for name, label, lo, hi, step, decimals, suffix, tip in self._AREA_FIELDS:
+            spin = QDoubleSpinBox() if decimals else QSpinBox()
+            spin.setRange(lo, hi)
+            spin.setSingleStep(step)
+            if decimals:
+                spin.setDecimals(decimals)
+            spin.setSuffix(suffix)
+            spin.setValue(getattr(params, name))
+            spin.setToolTip(tip)
+            select_all_on_focus(spin)
+            form.addRow(label, spin)
+            self.area_spins[name] = spin
+        reset_btn = QPushButton("Restore defaults")
+        reset_btn.clicked.connect(lambda: self._set_area_params(DEFAULT_AREA_PARAMS))
+        form.addRow(reset_btn)
+        return group
+
+    def _set_area_params(self, params: AreaParams) -> None:
+        for name, spin in self.area_spins.items():
+            spin.setValue(getattr(params, name))
+
+    def area_params(self) -> AreaParams:
+        values = {}
+        for name, spin in self.area_spins.items():
+            default = getattr(DEFAULT_AREA_PARAMS, name)
+            values[name] = type(default)(spin.value())
+        if values["radius_max_m"] < values["radius_min_m"]:
+            values["radius_min_m"], values["radius_max_m"] = values["radius_max_m"], values["radius_min_m"]
+        return AreaParams(**values)
 
     def _browse_report_logo(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -205,5 +272,6 @@ class SettingsDialog(QDialog):
             auto_open_pdf_after_export=self.auto_open_pdf_check.isChecked(),
             report_title=self.report_title_edit.text().strip() or DEFAULT_REPORT_TITLE,
             report_logo_path=self.report_logo_edit.text().strip(),
+            **AppSettings.area_param_updates(self.area_params()),
         )
         self.accept()

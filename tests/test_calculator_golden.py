@@ -11,6 +11,12 @@ Approved changes so far:
     modified in place. Cases re-baselined with tests/golden/rebaseline_cases.py.
     The loader now takes |d| for every value; the old one left exactly -25 mm
     negative (162 points in the sample), so distances_hash_raw changed too.
+  * 2026-12-09: area settings moved to Settings (defaults radii 0.10/0.15 m,
+    voxel 0.05, outliers 8 within 0.2 m, normals 0.3 m/30, orient k 50); the
+    reached area is now the part of ONE BPA mesh whose triangles have >= 2
+    reached vertices (was a separate BPA of the reached points; vertex ->
+    nearest point via Open3D's kNN, ties go to Open3D's pick), and a point
+    reaches the target at d >= Target Min (was >).
 """
 
 import hashlib

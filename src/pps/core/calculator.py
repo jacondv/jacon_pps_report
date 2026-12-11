@@ -7,7 +7,7 @@ import numpy as np
 from dataclasses import dataclass
 from typing import Optional
 
-from pps.core.surface_area import surface_area as bpa_surface_area
+from pps.core.surface_area import DEFAULT_AREA_PARAMS, AreaParams, bpa_mesh, triangle_areas
 
 from pps.utils.timing import timeit
 
@@ -112,26 +112,26 @@ def _extract_points_and_distances(cloud):
 
 
 
-@timeit
-def _to_open3d_pointcloud(cloud, points=None):
-    """Convert a cloud-like object into an Open3D PointCloud."""
-    try:
-        import open3d as o3d
-    except ImportError as exc:
-        raise ImportError("Open3D is required for BPA surface estimation") from exc
+def _nearest_point_indices(points: np.ndarray, queries: np.ndarray) -> np.ndarray:
+    """Index of the nearest point in `points` for every row of `queries`.
+    Uses Open3D's KD-tree (scipy is not bundled in the installed app)."""
+    import open3d as o3d
 
-    if isinstance(cloud, o3d.geometry.PointCloud):
-        return cloud
+    nns = o3d.core.nns.NearestNeighborSearch(o3d.core.Tensor(np.asarray(points, dtype=np.float64)))
+    nns.knn_index()
+    indices, _ = nns.knn_search(o3d.core.Tensor(np.asarray(queries, dtype=np.float64)), 1)
+    return indices.numpy()[:, 0].astype(np.int64)
 
-    if points is None and hasattr(cloud, 'points'):
-        points = cloud.points
 
-    if points is None:
-        raise TypeError("Cannot convert cloud to Open3D PointCloud; no point data available")
-
-    pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(np.asarray(points, dtype=np.float64))
-    return pcd
+def _reached_mesh_area(points, reached_mask, vertices, triangles, areas) -> float:
+    """Area of the mesh triangles with >= 2 of 3 vertices reached. Mesh
+    vertices are down-sampled positions, so each one takes the flag of its
+    nearest original point."""
+    if len(triangles) == 0 or not reached_mask.any():
+        return 0.0
+    vertex_reached = reached_mask[_nearest_point_indices(points, vertices)]
+    votes = vertex_reached[triangles].sum(axis=1)
+    return float(areas[votes >= 2].sum())
 
 
 @timeit
@@ -140,6 +140,7 @@ def calculate_area_and_volume(
     method: str = "bpa",
     target_min=None,
     max_measurable_mm: float = DEFAULT_MAX_MEASURABLE_MM,
+    area_params: AreaParams = DEFAULT_AREA_PARAMS,
 ) -> CalculationResult:
     """
     Calculate surface area and volume from a cloud-like object.
@@ -149,7 +150,13 @@ def calculate_area_and_volume(
       * |d| > max_measurable_mm is noise: masked out of the "reached" points
         (so out of mean/min/max/std, reached area and volume) but still part
         of the total surface area.
-      * A point reaches the target when d > target_min (default 20 mm).
+      * A point reaches the target when target_min <= d <= max_measurable_mm
+        (target_min defaults to 20 mm).
+
+    Area: ONE BPA mesh is built from every point (see AreaParams). Total
+    area = the whole mesh; reached area = the triangles with at least 2 of
+    their 3 vertices reached (each mesh vertex takes the reached flag of its
+    nearest original point).
 
     Volume = reached area x mean thickness of the reached points.
 
@@ -159,6 +166,7 @@ def calculate_area_and_volume(
         method: Ignored. BPA is always used for surface area estimation.
         target_min: Lower bound of the target range (mm).
         max_measurable_mm: Upper limit of the measurable range (mm).
+        area_params: BPA settings (Settings > Surface Area).
 
     Returns:
         CalculationResult with area and volume. `distances` is not modified.
@@ -192,23 +200,18 @@ def calculate_area_and_volume(
     out_of_range_count = int(np.count_nonzero(cleaned > max_measurable_mm))
 
     min_reached_thickness_mm = target_min if target_min is not None else 20
-    mask_reached_target = in_range & (cleaned > min_reached_thickness_mm)
-
-    reached_points = points[mask_reached_target]
+    mask_reached_target = in_range & (cleaned >= min_reached_thickness_mm)
     reached_distances = cleaned[mask_reached_target]
-    if len(reached_points) < 100:
-        reached_area = 0.0
-    else:
-        reached_pcd = _to_open3d_pointcloud(None, reached_points)
-        reached_area = bpa_surface_area(reached_pcd, radii=(0.05, 0.1))  # m²
-
-    has_reached = len(reached_distances) > 0
-    avg_thickness_mm = float(reached_distances.mean()) if has_reached else 0.0
 
     # Total area uses every point, out-of-range ones included: dropping
     # them would punch holes in the surface.
-    pcd = _to_open3d_pointcloud(cloud, points)
-    total_area_m2 = bpa_surface_area(pcd, radii=(0.05, 0.1))
+    vertices, triangles = bpa_mesh(points, area_params)
+    areas = triangle_areas(vertices, triangles)
+    total_area_m2 = float(areas.sum())
+    reached_area = _reached_mesh_area(points, mask_reached_target, vertices, triangles, areas)
+
+    has_reached = len(reached_distances) > 0
+    avg_thickness_mm = float(reached_distances.mean()) if has_reached else 0.0
     volume_m3 = reached_area * avg_thickness_mm / 1000
 
     return CalculationResult(

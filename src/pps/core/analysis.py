@@ -16,11 +16,7 @@ from pps.core.calculator import (
     calculate_area_and_volume,
     calculate_thickness_distribution,
 )
-from pps.core.surface_area import surface_area
-
-# Same radii as calculate_area_and_volume() uses for the report's surface
-# area — the Measure Area tool must stay consistent with the report number.
-AREA_MEASUREMENT_RADII = (0.05, 0.1)
+from pps.core.surface_area import DEFAULT_AREA_PARAMS, AreaParams, surface_area
 
 
 def run_analysis(
@@ -29,9 +25,11 @@ def run_analysis(
     target_min: float,
     target_max: float,
     max_measurable_mm: float = DEFAULT_MAX_MEASURABLE_MM,
+    area_params: AreaParams = DEFAULT_AREA_PARAMS,
 ) -> Tuple[CalculationResult, ThicknessDistribution]:
     calc = calculate_area_and_volume(
-        points, distances, target_min=target_min, max_measurable_mm=max_measurable_mm
+        points, distances, target_min=target_min, max_measurable_mm=max_measurable_mm,
+        area_params=area_params,
     )
     dist = calculate_thickness_distribution(
         distances, target_min, target_max, max_measurable_mm=max_measurable_mm
@@ -39,11 +37,7 @@ def run_analysis(
     return calc, dist
 
 
-def compute_area_m2(points: np.ndarray, radii: Tuple[float, float] = AREA_MEASUREMENT_RADII) -> float:
-    """Surface area (m²) of a raw point set via the same BPA method/radii
-    used for the report's surface area — used by the Measure Area tool."""
-    import open3d as o3d
-
-    pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(np.asarray(points, dtype=np.float64))
-    return surface_area(pcd, radii=radii)
+def compute_area_m2(points: np.ndarray, area_params: AreaParams = DEFAULT_AREA_PARAMS) -> float:
+    """Surface area (m²) of a raw point set with the same BPA settings as
+    the report's surface area — used by the Measure Area tool."""
+    return surface_area(points, area_params)

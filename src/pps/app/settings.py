@@ -8,9 +8,12 @@ window geometry) rather than in Document/.ppsproj, so they carry over
 between files/projects and across sessions.
 """
 
+from dataclasses import fields
+
 from PySide6.QtCore import QObject, QSettings, Signal
 
 from pps.core.calculator import DEFAULT_MAX_MEASURABLE_MM
+from pps.core.surface_area import DEFAULT_AREA_PARAMS, AreaParams
 from pps.scene.styles import DEFAULT_STYLES, Style
 
 THEME_DARK = "dark"
@@ -98,6 +101,22 @@ class AppSettings(QObject):
     @max_measurable_mm.setter
     def max_measurable_mm(self, value: float) -> None:
         self._set("max_measurable_mm", float(value))
+
+    @property
+    def area_params(self) -> AreaParams:
+        """BPA surface-area settings (stored as display/area_<field>)."""
+        values = {}
+        for f in fields(AreaParams):
+            default = getattr(DEFAULT_AREA_PARAMS, f.name)
+            values[f.name] = type(default)(self._get(f"area_{f.name}", default, type(default)))
+        if values["radius_max_m"] < values["radius_min_m"]:
+            values["radius_min_m"], values["radius_max_m"] = values["radius_max_m"], values["radius_min_m"]
+        return AreaParams(**values)
+
+    @staticmethod
+    def area_param_updates(params: AreaParams) -> dict:
+        """apply_updates() keyword arguments that store `params`."""
+        return {f"area_{name}": value for name, value in params.as_dict().items()}
 
     @property
     def point_size(self) -> int:
