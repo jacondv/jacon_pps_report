@@ -95,6 +95,7 @@ def save_project(
         "measurements": [_measurement_to_dict(m) for m in document.measurements],
         "camera": camera_state,
         "point_size": point_size,
+        "report_info": dict(document.project_info.overrides) if document.project_info else {},
     }
 
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -167,6 +168,8 @@ def load_project(document: Document, path: str, ply_loader: PlyLoader) -> Layer:
         document._clear_state()
         document.source_path = ply_path
         document.project_info = parse_filename(ply_path)
+        # Absent in projects saved before project info could be edited.
+        document.project_info.overrides = dict(project.get("report_info") or {})
         document.distance_field = project["distance_field"]
         document.target_min = project["target_min"]
         document.target_max = project["target_max"]

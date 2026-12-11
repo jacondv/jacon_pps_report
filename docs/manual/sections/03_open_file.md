@@ -13,7 +13,7 @@ If the file lives under a path shaped like `…/Projects/<ProjectName>/<JobNumbe
 
 The initial **Target Min/Max** thickness is resolved automatically:
 
-- If a `job_info.json` file sits next to the PLY with a `parameters.target_thickness` and `parameters.tolerance`, the range is set to *target − tolerance* to *target + tolerance*.
+- If a `job_info.json` file sits next to the PLY with a `parameters.target_thickness` and `parameters.tolerance`, the range is set to *target − tolerance* to *target + tolerance*. Its `project` field, when present, is used as the report's **Site** (instead of the folder name).
 - Otherwise it defaults to **40–60 mm**.
 
 You can always adjust Min/Max afterwards in the Properties dock — see [Calculation & Targets](#calculate).

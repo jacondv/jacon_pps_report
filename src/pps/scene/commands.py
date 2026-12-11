@@ -186,3 +186,19 @@ class UpdateMeasurementCommand(QUndoCommand):
 
     def undo(self):
         self.document._update_measurement(self._measurement_id, **self._old_fields)
+
+
+class SetReportInfoCommand(QUndoCommand):
+    """Edit (or reset) the project information printed on the report."""
+
+    def __init__(self, document, overrides: dict, text: str = "Edit project info"):
+        super().__init__(text)
+        self.document = document
+        self._new = dict(overrides)
+        self._old = dict(document.project_info.overrides)
+
+    def redo(self):
+        self.document._set_report_overrides(self._new)
+
+    def undo(self):
+        self.document._set_report_overrides(self._old)

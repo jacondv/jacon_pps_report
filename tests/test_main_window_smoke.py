@@ -16,6 +16,23 @@ from pps.ui.dialogs.settings_dialog import SettingsDialog
 from pps.ui.main_window import MainWindow
 
 
+@pytest.fixture(autouse=True)
+def confirm_missing_project_info(monkeypatch):
+    """The sample file name has no SCAN number (Segment is missing): answer
+    the export's "Missing project information" warning with "export
+    anyway" — these tests cover the rest of the export flow."""
+    from PySide6.QtWidgets import QMessageBox
+
+    real_warning = QMessageBox.warning
+
+    def warning(parent, title, *args, **kwargs):
+        if title == "Missing project information":
+            return QMessageBox.StandardButton.Yes
+        return real_warning(parent, title, *args, **kwargs)
+
+    monkeypatch.setattr("pps.ui.main_window.QMessageBox.warning", warning)
+
+
 @pytest.fixture
 def main_window(qtbot):
     # Bypass the unsaved-changes confirmation dialog on teardown — that flow

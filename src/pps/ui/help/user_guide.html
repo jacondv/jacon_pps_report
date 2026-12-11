@@ -380,7 +380,7 @@
       </tr>
       <tr>
       <td><strong>Properties dock</strong></td>
-      <td>Loaded file information, Target Min/Max thickness, default point size</td>
+      <td>Loaded file, editable project information for the report (Site, Job Name, Segment, Date &amp; Time), Target Min/Max thickness, default point size</td>
       </tr>
       <tr>
       <td><strong>Results dock</strong></td>
@@ -399,7 +399,7 @@
       <h3>Default target range</h3>
       <p>The initial <strong>Target Min/Max</strong> thickness is resolved automatically:</p>
       <ul>
-      <li>If a <code>job_info.json</code> file sits next to the PLY with a <code>parameters.target_thickness</code> and <code>parameters.tolerance</code>, the range is set to <em>target − tolerance</em> to <em>target + tolerance</em>.</li>
+      <li>If a <code>job_info.json</code> file sits next to the PLY with a <code>parameters.target_thickness</code> and <code>parameters.tolerance</code>, the range is set to <em>target − tolerance</em> to <em>target + tolerance</em>. Its <code>project</code> field, when present, is used as the report's <strong>Site</strong> (instead of the folder name).</li>
       <li>Otherwise it defaults to <strong>40–60 mm</strong>.</li>
       </ul>
       <p>You can always adjust Min/Max afterwards in the Properties dock — see <a href="#calculate">Calculation &amp; Targets</a>.</p>
@@ -634,11 +634,11 @@
       <tbody>
       <tr>
       <td>Surface Area (m²)</td>
-      <td>Total reconstructed surface area of the visible cloud</td>
+      <td>Total surface area of the visible cloud, from a triangle mesh rebuilt over its points (Ball Pivoting — parameters in <a href="#settings">Settings</a>)</td>
       </tr>
       <tr>
       <td>Target Coverage (m²)</td>
-      <td>Surface area of the region that reached the minimum target thickness</td>
+      <td>Part of that same mesh that reached the minimum target thickness: a triangle counts when at least 2 of its 3 corners are at or above Target Min</td>
       </tr>
       <tr>
       <td>Volume (m³)</td>
@@ -646,7 +646,7 @@
       </tr>
       <tr>
       <td>Mean / Min / Max Thickness (mm)</td>
-      <td>Statistics computed over points that reached the target thickness</td>
+      <td>Statistics computed over points that reached the target thickness (Target Min or more)</td>
       </tr>
       <tr>
       <td>Std Deviation</td>
@@ -680,14 +680,19 @@
 
     <section id="export">
       <h2><span class="num">11</span> Exporting PDF Reports</h2>
-      <p>Once <strong>Calculate</strong> has run, click <strong>Export PDF…</strong> (<kbd>Ctrl</kbd>+<kbd>E</kbd>) on the toolbar and choose where to save. If there are no up-to-date results — never calculated, or the targets or visible clouds changed since — a <strong>Calculation required</strong> prompt appears: <strong>OK</strong> runs Calculate and then continues straight to saving the report, <strong>Cancel</strong> stops the export. The default filename is built from the parsed project name, job number, scan time and segment name (see <a href="#open-file">Opening a PLY File</a>).</p>
+      <p>Once <strong>Calculate</strong> has run, click <strong>Export PDF…</strong> (<kbd>Ctrl</kbd>+<kbd>E</kbd>) on the toolbar and choose where to save. If there are no up-to-date results — never calculated, or the targets or visible clouds changed since — a <strong>Calculation required</strong> prompt appears: <strong>OK</strong> runs Calculate and then continues straight to saving the report, <strong>Cancel</strong> stops the export. The default filename is built from the Site and Job Name (as shown in the Properties dock), scan time and segment name (see <a href="#open-file">Opening a PLY File</a>). If a PDF with the same name is still open in another program (e.g. a PDF viewer), a <strong>File is open</strong> warning appears: close the file and click <strong>Retry</strong>, or <strong>Cancel</strong> to stop the export without touching the file.</p>
       <p>The generated report includes:</p>
       <ul>
       <li>A snapshot of the current 3D view (including any visible Notes/Annotations and the color legend).</li>
       <li>The full Calculate results table and thickness distribution.</li>
-      <li>Project/job information parsed from the filename.</li>
+      <li>Project information: <strong>Site</strong>, <strong>Job Name</strong>, <strong>Segment</strong> (the scan number, e.g. <code>SCAN001</code> → 1) and <strong>Date &amp; Time</strong>, read from the filename.</li>
+      <li>The source PLY file path, printed at the bottom edge of the page.</li>
       <li>The set of segments that were visible at export time.</li>
       </ul>
+      <div class="callout">
+      <strong>Editing the project information:</strong> in the <em>File Information</em> group of the Properties dock, click a field (Site, Job Name, Segment, Date &amp; Time), type the new value and press <kbd>Enter</kbd>. Edited fields are shown in <strong>bold</strong> and printed on the report instead of the value read from the filename; clearing a field brings the filename value back, and <strong>Reset from file name</strong> discards all edits. Edits can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) and are saved in the project file. A field that could not be read from the filename (empty, <code>N/A</code> or <code>Unknown</code>) is highlighted in <strong>orange</strong>; exporting with such fields shows a <strong>Missing project information</strong> warning listing them — <strong>Yes</strong> exports anyway, <strong>Cancel</strong> stops so you can fill them in.
+      </div>
+
       <div class="callout">
       <strong>Automatically opening the report:</strong> go to <code>Settings &rarr; Preferences&hellip;</code>, section <em>PDF Export</em>, and toggle <strong>"Automatically open the report after exporting"</strong>. When enabled (the default), the PDF opens in your system's default PDF viewer immediately after export completes — no confirmation dialog is shown either way.
       </div>
@@ -701,7 +706,7 @@
       <h2><span class="num">12</span> Application Settings</h2>
       <div class="grid-2">
       <div>
-      <p>Open <code>Settings → Preferences…</code> to configure theme, point size, thickness classification colors, max measurable thickness, 3D view background, report title/logo, and PDF auto-open. These preferences are stored per-user and persist across sessions and across different point cloud files.</p>
+      <p>Open <code>Settings → Preferences…</code> to configure theme, point size, thickness classification colors, max measurable thickness, surface-area parameters, 3D view background, report title/logo, and PDF auto-open. These preferences are stored per-user and persist across sessions and across different point cloud files.</p>
       </div>
       <figure style="margin:0;">
               <img src="images/settings_dialog.png" alt="">
@@ -733,6 +738,10 @@
       <tr>
       <td>Max measurable thickness</td>
       <td>Thickness above this value (default 300 mm) is treated as noise and left out of the thickness figures and the distribution chart; the surface area still includes these points. Changing it requires running Calculate again</td>
+      </tr>
+      <tr>
+      <td>Surface Area (Ball Pivoting)</td>
+      <td>How the surface mesh behind Surface Area, Target Coverage, Volume and the Measure Area tool is built. Defaults: ball radii 0.10 / 0.15 m, down-sample voxel 0.05 m, outliers = fewer than 8 neighbours within 0.20 m, normals from 0.30 m / 30 neighbours, orientation over 50 neighbours. Smaller radii follow more detail but leave more holes and run slower. <strong>Restore defaults</strong> puts these values back. Changing them requires running Calculate again</td>
       </tr>
       <tr>
       <td>3D View Background</td>

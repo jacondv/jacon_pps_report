@@ -7,6 +7,7 @@ docks/tools/renderers each only see the slice they need (per plan §2.1).
 import logging
 import os
 import platform
+import re
 import subprocess
 import tempfile
 
@@ -65,6 +66,25 @@ _DISTANCE_FIELD_PRIORITY = ("distances", "distance", "thickness", "scalar_distan
 
 RECENT_PROJECTS_KEY = "recent/projects"
 RECENT_PROJECTS_MAX = 10
+
+
+def _safe_file_name(name: str) -> str:
+    """Replace the characters Windows forbids in a file name."""
+    return re.sub(r'[<>:"/\\|?*]', "-", name)
+
+
+def file_is_locked(path: str) -> bool:
+    """True when `path` exists but can't be opened for writing — on Windows
+    that means another program (a PDF viewer) holds it open."""
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path, "r+b"):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return True
 
 
 class MainWindow(QMainWindow):
@@ -227,7 +247,7 @@ class MainWindow(QMainWindow):
         return None
 
     def _request_area_calculation(self, points, on_done) -> None:
-        worker = AreaMeasureWorker("", points, parent=self)
+        worker = AreaMeasureWorker("", points, self.settings_store.area_params, parent=self)
         self._area_workers.append(worker)
 
         def handle_ok(_measurement_id, area_m2):
@@ -522,13 +542,15 @@ class MainWindow(QMainWindow):
 
     def _calc_inputs(self) -> tuple:
         """What a calculation result depends on: the targets, the maximum
-        measurable thickness, and which clouds (layers) are visible —
+        measurable thickness, the surface-area settings, and which clouds
+        (layers) are visible —
         Calculate uses the visible ones."""
         visible_ids = tuple(layer.id for layer in self.document.layer_manager.visible_layers())
         return (
             self.document.target_min,
             self.document.target_max,
             self.settings_store.max_measurable_mm,
+            self.settings_store.area_params,
             visible_ids,
         )
 
@@ -881,6 +903,7 @@ class MainWindow(QMainWindow):
             self.document.target_min,
             self.document.target_max,
             self.settings_store.max_measurable_mm,
+            self.settings_store.area_params,
             parent=self,
         )
         self._calc_worker_inputs = self._calc_inputs()
@@ -912,7 +935,8 @@ class MainWindow(QMainWindow):
         if self._export_after_calc:
             self._export_after_calc = False
             # Let the results dock repaint before the save dialog opens.
-            QTimer.singleShot(0, self._on_export_pdf)
+            # Missing project info was already confirmed before calculating.
+            QTimer.singleShot(0, lambda: self._on_export_pdf(missing_info_confirmed=True))
 
     def _on_calc_failed(self, message: str) -> None:
         self._export_after_calc = False
@@ -925,11 +949,28 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------------ Export PDF
-    def _on_export_pdf(self) -> None:
+    def _on_export_pdf(self, *_args, missing_info_confirmed: bool = False) -> None:
         info = self.document.project_info
         if info is None:
             QMessageBox.warning(self, "Warning", "Please load a PLY file first!")
             return
+        missing = info.missing_fields()
+        # Asked before Calculate, so nobody waits for a calculation to find out.
+        if missing and not missing_info_confirmed:
+            answer = QMessageBox.warning(
+                self,
+                "Missing project information",
+                "These fields are empty on the report:\n\n  • " + "\n  • ".join(missing)
+                + "\n\nFill them in under File Information in the Properties panel "
+                "(highlighted in orange), or export anyway?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.properties_dock.show()
+                self.properties_dock.raise_()
+                return
+
         if self._calc_worker is not None and self._calc_worker.isRunning():
             self._export_after_calc = True
             self.statusBar().showMessage("Calculating… the report export will start when it finishes")
@@ -955,13 +996,16 @@ class MainWindow(QMainWindow):
             f"_{layer.name}" for layer in visible_layers
             if layer.name and info.job_number not in layer.name
         )
-        default_name = (
-            f"{info.project_name}_{info.job_number}_{info.scan_time}_"
+        # Site / Job Name as shown on the report (the user may have edited them).
+        default_name = _safe_file_name(
+            f"{info.value('site')}_{info.value('job_name')}_{info.scan_time}_"
             f"{info.segment_name}{segment_str}.pdf"
         )
 
         filepath, _ = QFileDialog.getSaveFileName(self, "Save PDF Report", default_name, "PDF Files (*.pdf)")
         if not filepath:
+            return
+        if not self._wait_until_writable(filepath):
             return
 
         screenshot_fd, screenshot_path = tempfile.mkstemp(suffix=".png", prefix="pps_report_screenshot_")
@@ -1007,6 +1051,25 @@ class MainWindow(QMainWindow):
                 os.unlink(screenshot_path)
             except OSError:
                 pass
+
+    def _wait_until_writable(self, filepath: str) -> bool:
+        """If `filepath` is open in another program (typically the previous
+        report still open in a PDF viewer), ask the user to close it and
+        retry; False if they cancel (the file is then left untouched)."""
+        while file_is_locked(filepath):
+            answer = QMessageBox.warning(
+                self,
+                "File is open",
+                f"The file is open in another program and cannot be overwritten:\n\n{filepath}\n\n"
+                "Close it (e.g. the PDF viewer), then click Retry.\n"
+                "Cancel stops the export.",
+                QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Retry,
+            )
+            if answer != QMessageBox.StandardButton.Retry:
+                self.statusBar().showMessage("Export cancelled — the PDF file is open in another program", 8000)
+                return False
+        return True
 
     # ------------------------------------------------------------------ window state
     def _restore_window_state(self) -> None:

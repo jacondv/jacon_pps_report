@@ -1,4 +1,5 @@
 import logging
+from html import escape as html_escape
 import os
 import sys
 import tempfile
@@ -8,6 +9,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from matplotlib import pyplot as plt
 import pdfkit
+from pps.core.filename_parser import REPORT_FIELDS
 from pps.utils.path_helper import resource_path
 
 logger = logging.getLogger(__name__)
@@ -31,17 +33,30 @@ class HTMLPDFGenerator:
             html_file.write(html)
             html_path = html_file.name
 
+        footer_path = None
         try:
             options = {
                 'enable-local-file-access': None,
                 'page-size': 'A4',
                 'margin-top': '10mm',
-                'margin-bottom': '5mm',
+                'margin-bottom': '10mm',
                 'margin-left': '10mm',
                 'margin-right': '10mm',
                 'zoom': '1.0',
                 'footer-spacing': '2',
             }
+            # "Source File: <path>" in grey, printed by wkhtmltopdf in the
+            # bottom margin so it sits at the very bottom edge of every page.
+            # An HTML footer: the plain-text footer options can't set a color.
+            source_path = self._source_path(ctx.get('project_info'))
+            if source_path:
+                with tempfile.NamedTemporaryFile(
+                    'w', suffix='.html', delete=False, encoding='utf-8'
+                ) as footer_file:
+                    footer_file.write(self._footer_html(source_path))
+                    footer_path = footer_file.name
+                options['footer-html'] = footer_path
+
             # verbose=False: with verbose=True pdfkit echoes wkhtmltopdf's
             # output via sys.stdout.write(), and sys.stdout is None in the
             # windowed (console=False) build. Failures still raise with
@@ -51,7 +66,7 @@ class HTMLPDFGenerator:
             logger.error("wkhtmltopdf failed: %s", exc)
             raise RuntimeError(f"wkhtmltopdf failed: {exc}") from exc
         finally:
-            for temp_path in (html_path, self._chart_path):
+            for temp_path in (html_path, footer_path, self._chart_path):
                 if temp_path is None:
                     continue
                 try:
@@ -97,22 +112,31 @@ class HTMLPDFGenerator:
             segment_notes=self._segment_notes(visible_layers),
             screenshot_path=self._escape_path(screenshot_path) if screenshot_path else None,
             layer_name=visible_layers_name,
-            current_date=datetime.now().strftime("%d-%b-%Y")
+            current_date=datetime.now().strftime("%d-%b-%Y"),
         )
+
+    @staticmethod
+    def _footer_html(source_path: str) -> str:
+        return (
+            '<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
+            '<body style="margin:0; font-family: Arial, sans-serif; font-size: 9px; color: #888;">'
+            f'Source File: {html_escape(source_path)}'
+            '</body></html>'
+        )
+
+    @staticmethod
+    def _source_path(project) -> str:
+        if project is None:
+            return ''
+        return getattr(project, 'source_path', '') or getattr(project, 'original_filename', '')
 
     def _project_rows(self, project, result, target_min, target_max, ctx):
         if project is None:
             return []
 
         # Left column labels and values
-        left_labels = ['Site', 'Job Name', 'Date', 'Time', 'Source File']
-        left_values = [
-            project.project_name,
-            project.job_number,
-            project.formatted_date,
-            project.formatted_time,
-            project.original_filename
-        ]
+        left_labels = [label for _key, label in REPORT_FIELDS]
+        left_values = [project.value(key) for key, _label in REPORT_FIELDS]
 
         # Right column labels and values
         right_labels = ['Shotcrete Applied', 'Average Thickness', 'Shotcrete Volume', 'Area Completed/Total']
